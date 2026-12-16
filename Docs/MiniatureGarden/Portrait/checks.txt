@@ -1,0 +1,9 @@
+Isolated portrait check
+OK 16 720x1280 viewport (x:254.37, y:551.14, width:571.25, height:1237.71) top 130.0 bottom 19.9
+OK 18 720x1440 viewport (x:218.67, y:473.79, width:642.66, height:1392.43) top 130.0 bottom 19.9
+OK 195 720x1560 viewport (x:191.89, y:415.77, width:696.21, height:1508.46) top 130.0 bottom 19.9
+OK 20 720x1600 viewport (x:182.97, y:396.43, width:714.07, height:1547.14) top 130.0 bottom 19.9
+OK Xiaomi 720x1602 viewport (x:182.52, y:395.46, width:714.96, height:1549.08) top 130.0 bottom 19.9
+OK 21 720x1680 viewport (x:180.00, y:390.00, width:720.00, height:1560.00) top 110.9 bottom 0.0
+OK Pad 720x960 viewport (x:325.78, y:705.86, width:428.44, height:928.28) top 130.0 bottom 19.9
+Done

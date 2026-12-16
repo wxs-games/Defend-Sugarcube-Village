@@ -1,0 +1,15 @@
+Village, battle and urgency. Controlled first wave and integrity.
+OK Audio 48000
+OK Portrait and music
+OK Foley and UI
+OK Village
+OK Battle
+OK Tension fade in
+OK Recovered
+Done
+Original Unity mixer stereo.
+0s RMS 0.02710
+5s RMS 0.03998
+10s RMS 0.03657
+15s RMS 0.03514
+{'width': 1080, 'height': 2340, 'duration': '20.000000', 'nb_frames': '600'}{'sample_rate': '48000', 'channels': 2, 'duration': '20.000000', 'nb_frames': '939'}

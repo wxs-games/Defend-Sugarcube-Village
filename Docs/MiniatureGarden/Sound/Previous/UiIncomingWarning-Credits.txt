@@ -1,0 +1,4 @@
+UiIncomingWarning — source: Human whistling.ogg by TwoWings
+https://commons.wikimedia.org/wiki/File:Human_whistling.ogg
+The author released the recording into the public domain worldwide; where that is not legally possible, the author grants use for any purpose without conditions unless required by law.
+Game adaptation: isolated the last whistle, trimmed silence, applied short fades and adjusted gain; converted to mono PCM WAV.

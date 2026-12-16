@@ -1,0 +1,9 @@
+Isolated notice preview. Accelerated preparation, real-time rounds.
+OK event 0 jobs 3 hits 1023 sugar 19 duplicate blocked
+OK event 1 jobs 3 hits 31 sugar 19 duplicate blocked
+OK event 2 jobs 3 hits 17 sugar 19 duplicate blocked
+Done
+Event 1 RMS 0.0288 peak 0.3180
+Event 2 RMS 0.0279 peak 0.2750
+Event 3 RMS 0.0265 peak 0.2018
+[{'width': 1080, 'height': 2340, 'duration': '72.000000', 'nb_frames': '2160'}, {'sample_rate': '48000', 'channels': 2, 'duration': '72.000000', 'nb_frames': '3376'}]

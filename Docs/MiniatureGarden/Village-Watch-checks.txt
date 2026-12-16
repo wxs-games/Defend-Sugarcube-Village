@@ -1,0 +1,33 @@
+Manual preview clone. Two squads. Staged reinforcements, first squad starts 6 HP below max, early boss, draft deferred.
+OK Loaded 7
+OK Loaded 0
+OK Loaded 1
+OK Loaded 2
+OK Loaded 3
+OK Loaded 4
+OK Loaded 5
+OK Loaded 6
+OK Portrait stereo
+OK Audio 48000
+OK Squad 0
+Frame 84: action 8, alert 0, HP 109.0
+Frame 109: action 10, alert 0, HP 109.0
+Frame 141: action 10, alert 32, HP 109.0
+Frame 143: action 10, alert 40, HP 109.0
+Frame 148: action 10, alert 46, HP 109.0
+Frame 170: action 14, alert 46, HP 109.0
+OK Repair at 8.03s 109.0 to 112.0
+Frame 324: action 46, alert 46, HP 112.0
+OK Squad 1
+Frame 474: action 1, alert 0, HP 100.0
+Frame 487: action 65, alert 0, HP 100.0
+Frame 511: action 81, alert 0, HP 100.0
+Frame 578: action 81, alert 1, HP 100.0
+Frame 665: action 81, alert 65, HP 100.0
+OK Support poses 127
+OK Threat responses 111
+Done
+Squad at 3s rms 0.04857
+Squad at 16s rms 0.05035
+Village-Watch.mp4 {'width': 1080, 'height': 2340, 'r_frame_rate': '30/1', 'duration': '26.000000', 'nb_frames': '780'} {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '26.000000', 'nb_frames': '1220'}
+Village-Watch-Close.mp4 {'width': 1080, 'height': 660, 'r_frame_rate': '30/1', 'duration': '26.000000', 'nb_frames': '780'} {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '26.000000', 'nb_frames': '1220'}

@@ -1,0 +1,7 @@
+Manual preview clone. Roster and field poses.
+OK First pair
+OK Squad 0
+OK Field 0 Fighting active=46 selected=46
+OK Squad 1
+OK Field 1 Fighting active=85 selected=85
+Done

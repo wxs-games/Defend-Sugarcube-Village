@@ -1,0 +1,5 @@
+LowIntegrityTension.ogg: "Epic Boss Battle" by Juhani Junkala (SubspaceAudio).
+Source: https://opengameart.org/content/boss-battle-music
+OGG conversion: https://github.com/jarlah/dungeon-haskell/blob/master/assets/CREDITS.md
+License: CC0 1.0 Universal (public domain dedication).
+https://creativecommons.org/publicdomain/zero/1.0/

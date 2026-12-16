@@ -1,0 +1,46 @@
+Manual preview clone. Two squads. Staged reinforcements, first squad starts 6 HP below max, early boss, draft deferred. Extra test casts: acorn, dew and wind.
+OK Loaded 7
+OK Loaded 0
+OK Loaded 1
+OK Loaded 2
+OK Loaded 3
+OK Loaded 4
+OK Loaded 5
+OK Loaded 6
+OK Portrait stereo
+OK Audio 48000
+OK Squad 0
+Frame 78: effects 4
+Frame 84: action 8, alert 0, HP 109.0
+Frame 90: effects 5
+Frame 100: effects 7
+Frame 111: action 10, alert 0, HP 109.0
+Frame 141: action 10, alert 32, HP 109.0
+Frame 143: action 10, alert 40, HP 109.0
+Frame 148: action 10, alert 44, HP 109.0
+Frame 150: action 10, alert 46, HP 109.0
+Frame 163: effects 23
+Frame 170: action 14, alert 46, HP 109.0
+OK Test cast Acorn
+OK Repair at 8.03s 109.0 to 112.0
+Frame 324: action 46, alert 46, HP 112.0
+Frame 328: effects 31
+OK Squad 1
+Frame 471: effects 128
+Frame 474: action 1, alert 0, HP 100.0
+Frame 475: effects 192
+Frame 486: action 65, alert 0, HP 100.0
+Frame 517: effects 225
+Frame 524: action 81, alert 0, HP 100.0
+OK Test cast Dew
+Frame 586: action 81, alert 1, HP 100.0
+OK Test cast Wind
+OK No enemy health renderers encountered
+OK All eight signatures 255
+OK Support poses 127
+OK Threat responses 47
+Done
+Squad at 3s rms 0.05339
+Squad at 16s rms 0.05507
+Village-Impacts.mp4 {'width': 1080, 'height': 2340, 'r_frame_rate': '30/1', 'duration': '26.000000', 'nb_frames': '780'} {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '26.000000', 'nb_frames': '1220'}
+Village-Impacts-Close.mp4 {'width': 1080, 'height': 930, 'r_frame_rate': '30/1', 'duration': '26.000000', 'nb_frames': '780'} {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '26.000000', 'nb_frames': '1220'}

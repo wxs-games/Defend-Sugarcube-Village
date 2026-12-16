@@ -1,0 +1,9 @@
+Isolated notice preview. Accelerated deadlines and rounds.
+OK event 0 jobs 3 hits 879 sugar 19 duplicate blocked
+OK event 1 jobs 3 hits 879 sugar 19 duplicate blocked
+OK event 2 jobs 3 hits 879 sugar 19 duplicate blocked
+Done
+Event 1 RMS 0.0328 peak 0.2673
+Event 2 RMS 0.0335 peak 0.2969
+Event 3 RMS 0.0294 peak 0.2107
+[{'width': 1080, 'height': 2340, 'duration': '36.000000', 'nb_frames': '1080'}, {'sample_rate': '48000', 'channels': 2, 'duration': '36.000000', 'nb_frames': '1689'}]

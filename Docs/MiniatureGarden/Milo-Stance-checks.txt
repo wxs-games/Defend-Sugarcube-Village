@@ -1,0 +1,18 @@
+Stance, idle and throws. Controlled spawns. Natural targeting.
+OK Audio 48000
+OK Portrait and stance
+Pivot 150, left True
+Pivot 365, left False
+Pivot 556, left True
+Pivot 605, left False
+Pivot 665, left True
+Pivot 695, left False
+Pivot 725, left True
+Pivot 785, left False
+Pivot 815, left True
+OK Both idle cycles 515
+OK Palm releases left 6 right 5
+Done
+Unity mixer returned no samples. Both exports are silent.
+full {'width': 1080, 'height': 2340, 'r_frame_rate': '60/1', 'duration': '14.000000', 'nb_frames': '840'} []
+detail {'width': 960, 'height': 840, 'r_frame_rate': '60/1', 'duration': '14.000000', 'nb_frames': '840'} []

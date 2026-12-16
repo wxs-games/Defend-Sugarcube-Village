@@ -1,0 +1,46 @@
+Stages 10,15,20,25,29. Controlled packs. Draft deferred.
+OK Portrait stereo
+OK Audio 48000
+OK Stage 10 boss Boss
+OK Stage 15 boss Stormhorn
+OK Stage 20 boss Stormhorn
+OK Stage 25 boss MossColossus
+OK Stage 29 boss Colossus
+OK Take 0 poses 16
+OK Take 1 poses 16
+OK Take 2 poses 16
+OK Take 3 poses 24
+OK Take 4 poses 16
+OK Take 5 poses 24
+OK Take 6 poses 16
+OK Take 7 poses 14
+OK Take 8 poses 5
+OK Take 9 poses 16
+OK Take 10 poses 16
+OK Take 11 poses 16
+OK Take 12 poses 16
+OK Take 13 poses 16
+OK Take 14 poses 16
+OK Take 15 poses 16
+OK Take 16 poses 16
+OK Take 17 poses 16
+OK Take 18 poses 16
+OK Take 19 poses 16
+OK Take 20 poses 16
+OK Take 21 poses 16
+OK Take 22 poses 16
+OK Take 23 poses 16
+OK Take 24 poses 16
+OK Take 25 poses 16
+OK Take 26 poses 16
+OK Take 27 poses 16
+OK Take 28 poses 24
+OK Take 29 poses 24
+Done
+Combat at 0s rms 0.04525
+Combat at 8s rms 0.04424
+Combat at 16s rms 0.05264
+Combat at 24s rms 0.04724
+Combat at 32s rms 0.07099
+{'width': 1080, 'height': 2340, 'r_frame_rate': '30/1', 'duration': '40.000000', 'nb_frames': '1200'}
+{'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '40.000000', 'nb_frames': '1876'}
