@@ -157,6 +157,14 @@ namespace Douyin.Prototype
 
         private Vector2 CannonVisualMuzzle()
         {
+            if (cannonUsesCardFrames)
+            {
+                Bounds cardBounds = heavyTravelArt.sprite.bounds;
+                Vector2 pixel = CardCannonTips[cannonAimIndex];
+                Vector3 cardTip = new Vector3(Mathf.Lerp(cardBounds.min.x, cardBounds.max.x, pixel.x / 256f),
+                    Mathf.Lerp(cardBounds.min.y, cardBounds.max.y, 1f - pixel.y / 256f), 0f);
+                return transform.InverseTransformPoint(heavyTravelArt.transform.TransformPoint(cardTip));
+            }
             if (cannonAimFrames == null || cannonAimFrames.Length != CannonMuzzleUv.Length)
                 return RotatedBarrelMuzzle(heavyTravelArt, CannonBarrelPivot, cannonBarrelYaw);
             Bounds bounds = heavyTravelArt.sprite.bounds;

@@ -5,7 +5,7 @@ namespace Douyin.Prototype
 {
     public sealed partial class DefensePrototype : MonoBehaviour
     {
-        private const float WaveDuration = 60f;
+        private float WaveDuration => gardenPace!=null && gardenPace.seconds>=38 ? gardenPace.seconds : 60f;
         private const float WaveTransitionDuration = 1.6f;
         private const float OriginalGateY = -3.65f;
         private const float FormationArtScale = 0.61f;
@@ -28,23 +28,29 @@ namespace Douyin.Prototype
             MuzzleVelocity, Shockwave, BlastPressure, ArmorBreaker,
             MortarCycle, MortarCenter, MortarChill, MortarRim,
             SniperFocus, SniperHunter, SniperFinish, SniperReload, SniperStagger,
-            RepairGate
+            RepairGate,
+            HeavyBreech, WideMortar, ArcRelay, IceBloom, GravityWell, OrbitRay, MechSwarm // Append only: saved builds store these numeric IDs.
         }
-        private enum UpgradeKind { Stat, Mechanic, Repair }
+        private enum UpgradeKind { Stat, Mechanic, Repair, Tradeoff, Support }
         private enum BuildDrop { Waiting, InSwarm, Recovered, Missed }
 
         private sealed class Enemy
         {
+            public float IceTime, BriarTime, BriarAge;
             public SpriteRenderer Body;
+            public SpriteRenderer GardenBug;
+            public int BugKind, BugFrame;
+            public float BugPhase, BugWidth, BugHeading;
+            public Vector2 BugOrigin;
             public SpriteRenderer GroundShadow;
-            public SpriteRenderer HealthBar;
             public SpriteRenderer ChargePack;
-            public SpriteRenderer HealthTrack;
             public EnemyType Type;
             public HordeVariant Variant;
             public Sprite[] HordeFrames;
             public MeshRenderer HordeRenderer;
+            public MeshFilter HordeFilter;
             public float StrideAngle;
+            public int FieldRow;
             public float StrideWeight;
             public float MotionAction;
             public float ContactAge;
@@ -54,8 +60,10 @@ namespace Douyin.Prototype
             public float Health;
             public float MaxHealth;
             public float Speed;
+            public float EntryTimeLeft;
             public float ContactDamage;
             public float SlowTime;
+            public float FrostTintTime;
             public float FlashTime;
             public float PoseHold;
             public float HitReactionTime;
@@ -75,6 +83,10 @@ namespace Douyin.Prototype
             public bool CarriesGateCharge;
             public float Size;
             public float SpawnLaneX;
+            public float TerrainLimitX = float.PositiveInfinity;
+            public float TerrainX(float x) => Mathf.Clamp(x, -TerrainLimitX, TerrainLimitX);
+            public float CrowdLimitX(float laneEdge) =>
+                Mathf.Min(TerrainLimitX, Mathf.Max(0f, laneEdge - CrowdHalfSize.x));
             public Vector2 CrowdHalfSize;
             public Vector2 CrowdBodyHalfSize;
             public Vector2 CrowdPush;
@@ -95,8 +107,8 @@ namespace Douyin.Prototype
         private readonly Dictionary<Vector2Int, List<Enemy>> crowdCells = new Dictionary<Vector2Int, List<Enemy>>();
         private readonly Stack<List<Enemy>> crowdCellPool = new Stack<List<Enemy>>();
         private readonly List<Enemy> crowdBlockers = new List<Enemy>(3);
-        private readonly int[] upgradeRanks = new int[(int)Upgrade.SniperStagger + 1];
-        private readonly int[,] assignedUpgradeRanks = new int[SniperWeapon + 1, (int)Upgrade.SniperStagger + 1];
+        private readonly int[] upgradeRanks = new int[(int)Upgrade.MechSwarm + 1];
+        private readonly int[,] assignedUpgradeRanks = new int[SniperWeapon + 1, (int)Upgrade.MechSwarm + 1];
         private readonly Upgrade[] choices = new Upgrade[3];
         private int selectedUpgradeCard = -1;
         private readonly List<Upgrade> eligibleUpgrades = new List<Upgrade>();
@@ -118,10 +130,6 @@ namespace Douyin.Prototype
         private float shotDelay;
         private int kills;
         private int wave;
-        private int pendingStageBuild;
-        private int pendingBuildWeapon;
-        private bool stageBuildApplied;
-        private bool offerBuildAfterDeployment;
         private bool offerControlAfterDeployment;
         private int openingWeapon = PrecisionCannon;
         private int firstSupportWeapon = -1;
@@ -139,12 +147,25 @@ namespace Douyin.Prototype
         private bool IsSecondStage => stageIndex == 1;
         private float WaveTimeLeft => Mathf.Max(0f, Wave * WaveDuration - elapsed);
 
+        // Keep the authored scene inert while Unity tears down the editor preview.
+        // Restore its original renderer defaults only inside synchronous arena setup.
+        [SerializeField, HideInInspector] private SpriteRenderer[] startupRenderers;
+
         private void Awake()
         {
             if (Application.isMobilePlatform)
                 Screen.orientation = ScreenOrientation.Portrait;
 
+            // WebGL should follow the browser's refresh loop. Native mobile otherwise
+            // defaults to 30 FPS; on desktop keep VSync when it is already enabled.
+            if (Application.platform != RuntimePlatform.WebGLPlayer &&
+                (Application.isMobilePlatform || QualitySettings.vSyncCount == 0))
+                Application.targetFrameRate = 60;
+
             LoadProgress();
+            if (startupRenderers != null)
+                foreach (var view in startupRenderers)
+                    if (view) view.enabled = true;
             CreateArena();
             PrepareBattlePalette();
             PrepareChapterGrounds();
@@ -158,13 +179,21 @@ namespace Douyin.Prototype
             PrepareImpactFeedback();
             PrepareProjectiles();
             PrepareGateAnimation();
+            BindFieldProps();
             ResetRun();
             state = RunState.Ready;
         }
 
         private void Update()
         {
-            if (lastScreenWidth != Screen.width || lastScreenHeight != Screen.height)
+#if UNITY_EDITOR
+            if(gardenAuditing) return;
+#endif
+            if (patrolActive && (Time.frameCount - scoutPaint > 1 || !wasOnBaseMap)) StopScoutSteps();
+            if (craftRoomActive && Time.frameCount - craftRoomPaint > 1) StopCraftLoop();
+            SamplePortrait();
+            if (lastScreenWidth != Screen.width || lastScreenHeight != Screen.height ||
+                fittedPortrait!=PortraitViewport(Screen.width,Screen.height))
                 FitCamera();
 
 #if UNITY_EDITOR
@@ -174,19 +203,31 @@ namespace Douyin.Prototype
                 return;
             }
 #endif
+            TickSupply();
+            TickNotice();
+            TickService();
             AdvanceAd(Time.unscaledDeltaTime);
+            if (AdvanceStory()) return;
             UpdateMusic();
-            UpdateRunwayLights();
+            UpdateLowIntegrityWarning();
             if (state == RunState.Fighting)
             {
+                if(pathShown && livingPlate)
+                {
+                    gustTime+=Time.deltaTime;
+                    livingPlate.SetFloat(WindTime,gustTime);
+                }
+                regionMotion?.Advance(Time.deltaTime);
 #if UNITY_EDITOR
                 BeginTraceFrame(Time.deltaTime);
+                BeginCannonHumanStep(Time.deltaTime);
 #endif
-                UpdateWeaponInput(Time.deltaTime);
+                if (!AutoGarden) UpdateWeaponInput(Time.deltaTime);
                 AdvanceRun(Time.deltaTime);
                 UpdateHoverFields(Time.deltaTime);
 #if UNITY_EDITOR
                 EndTraceFrame();
+                EndCannonHumanStep();
 #endif
             }
             else
@@ -202,11 +243,13 @@ namespace Douyin.Prototype
                 else if (state == RunState.BetweenWaves)
                     AdvanceWaveTransition(Time.deltaTime);
             }
+            if (state != RunState.Fighting && state != RunState.Paused && state != RunState.Choosing) ClearElements();
             UpdateHudMotion(Time.unscaledDeltaTime);
         }
 
         private void ResetRun()
         {
+            if (story != VillageStory.None) CloseStory();
             SettleFailedRun();
             usedWaveRetry = choosingRetryWeapon = failureRewardSettled = false;
             battleTechniqueUntil = 0f;
@@ -215,9 +258,9 @@ namespace Douyin.Prototype
             ClearProjectiles();
             ClearEnemyDeaths();
 
+            SetGardenPace();
             LoadStageBuild();
             buildDrop = BuildDrop.Waiting;
-            offerBuildAfterDeployment = false;
             offerControlAfterDeployment = false;
             firstSupportWeapon = -1;
             queuedControlWeapon = -1;
@@ -231,15 +274,23 @@ namespace Douyin.Prototype
             bonusClaimed = false;
             rewardAd = RewardAd.None;
             workshopSupplyRequest = null;
+            DeployResidents();
             integrity = MaxIntegrity;
             ResetHudMotion();
             elapsed = 0f;
             spawnDelay = 0.25f;
             ResetOrganicEnemyCues();
             shotDelay = 0f;
+            finaleLeader=null;
             bossSpawned = false;
-            if (stageIndex == 0)
-                requestedWeapon = openingWeapon;
+            if (WeaponTrialActive)
+            {
+                System.Array.Clear(upgradeRanks, 0, upgradeRanks.Length);
+                System.Array.Clear(assignedUpgradeRanks, 0, assignedUpgradeRanks.Length);
+            }
+            else if (stageIndex == 0)
+                requestedWeapon = UnitOwned(openingWeapon) ? openingWeapon : PrecisionCannon;
+            StartServiceRun();
             ResetWeaponPositions();
             ResetBattleAnimation();
             ClearBattleEffects();
@@ -247,12 +298,25 @@ namespace Douyin.Prototype
             ResetBattleAudio();
             ResetGateAnimation();
             SelectChapterGround();
-            if (stageIndex == 0)
-                BeginWeaponDeployment(openingWeapon);
+            if (AutoGarden || GardenField) return;
+            if (!WeaponTrialActive && stageIndex == 0)
+                BeginWeaponDeployment(requestedWeapon);
+            else if (!WeaponTrialActive && ((selectedWeapon == PrecisionCannon && crawlerTurn) ||
+                (selectedWeapon == MortarWeapon && starFrames != null)))
+            {
+                BeginWeaponDeployment(selectedWeapon);
+                weaponRevealAge = WeaponRevealTime;
+            }
         }
 
         private void AdvanceRun(float delta)
         {
+            if (WeaponTrialActive)
+            {
+                AdvanceWeaponTrial(delta);
+                return;
+            }
+
             if (AdvanceFormationSwap(delta) || StepWeaponReveal(delta))
                 return;
 
@@ -264,11 +328,14 @@ namespace Douyin.Prototype
                 PlayUiSound(UiSound.UpgradeOffer);
                 return;
             }
-            if (formationReady && offerBuildAfterDeployment)
+            if (formationReady && CardExperienceReady)
             {
                 OfferStageBuild();
-                return;
+                if (state == RunState.Choosing)
+                    return;
             }
+            TrackServiceUse();
+            float previousElapsed = elapsed;
             if (formationReady)
                 elapsed = Mathf.Min(Wave * WaveDuration, elapsed + delta);
             UpdateBattleEffects(delta);
@@ -280,72 +347,97 @@ namespace Douyin.Prototype
             if (!formationReady)
                 return;
 
-            // Advance the spawn schedule and wave clock together so a fast clear
-            // brings the next pack forward without adding extra packs to the wave.
-            if (IsSecondStage && Wave < CurrentStage.Waves && waveSwarmIndex > 0 && enemies.Count == 0 &&
-                destructionTimeLeft <= 0f && !HasPendingWaveImpact())
-            {
-                float idleTime = Mathf.Min(spawnDelay, WaveTimeLeft);
-                float skipped = Mathf.Max(0f, idleTime - 1.2f);
-                elapsed += skipped;
-                spawnDelay -= skipped;
-            }
-
             float bossDelay = FormationForWave(CurrentStage.Waves) switch
             {
                 WaveFormation.BossPursuit => 28f,
                 WaveFormation.BossSiege => 33f,
                 _ => stageIndex == 0 ? 14f : IsSecondStage ? 30f : 36f
             };
-            if (!bossSpawned && Wave == CurrentStage.Waves && elapsed >= RunDuration - WaveDuration + bossDelay)
+            bossDelay *= WaveDuration / 60f;
+            float bossAt = RunDuration - WaveDuration + bossDelay;
+
+            // Advance the spawn schedule and wave clock together so a fast clear
+            // brings the next pack forward without adding extra packs to the wave.
+            bool openingFastClear = stageIndex == 0 && (Wave == 3 || Wave == 4);
+            if ((gardenPace!=null || IsSecondStage && Wave < CurrentStage.Waves || openingFastClear) &&
+                waveSwarmIndex > 0 && enemies.Count == 0 && destructionTimeLeft <= 0f && !HasPendingWaveImpact())
+            {
+                float idleTime = Mathf.Min(spawnDelay, WaveTimeLeft);
+                if ((gardenPace!=null || openingFastClear) && Wave == CurrentStage.Waves && !bossSpawned)
+                    idleTime = Mathf.Min(idleTime, bossAt - elapsed);
+                float skipped = Mathf.Max(0f, idleTime - (gardenPace!=null ? gardenCurve.pause : 1.2f));
+                elapsed += skipped;
+                spawnDelay -= skipped;
+            }
+
+            if (!bossSpawned && Wave == CurrentStage.Waves && elapsed >= bossAt)
             {
                 SpawnStageBoss();
+                if (stageIndex == 0)
+                    PlayUiSound(UiSound.IncomingWarning);
                 bossSpawned = true;
                 if (stageIndex is 1 or 2)
                     spawnDelay = Mathf.Max(spawnDelay, 5.5f);
             }
 
-            if (WaveTimeLeft > 0f)
+            if (WaveTimeLeft > 0f && !AdvanceOpeningCrossfire(previousElapsed, delta, out float spawnDelta) &&
+                !AdvanceCampaignCannonCrossfire(previousElapsed, ref spawnDelta))
             {
-                spawnDelay -= delta;
+                spawnDelay -= spawnDelta;
                 if (spawnDelay <= 0f)
                 {
-                    SpawnSwarm();
-                    spawnDelay += stageIndex == 0 ? OpeningSwarmInterval() : CampaignSwarmInterval(FormationForWave(Wave));
+#if UNITY_EDITOR
+                    if (campaignCannonActive)
+                    {
+                        Random.State global = Random.state;
+                        try
+                        {
+                            Random.state = campaignCannonSpawnRandom;
+                            SpawnSwarm();
+                            campaignCannonSpawnRandom = Random.state;
+                        }
+                        finally { Random.state = global; }
+                    }
+                    else
+#endif
+                        SpawnSwarm();
+                    spawnDelay += gardenPace!=null ? GardenInterval() : stageIndex == 0 ? OpeningSwarmInterval() : CampaignSwarmInterval(FormationForWave(Wave));
                 }
             }
 
+            if(finaleLeader!=null) AdvanceFinale(delta);
             MoveEnemies(delta);
-            UpdateProjectiles(delta);
+            if (AutoGarden) AdvanceGardenCombat(delta);
+            else
+            {
+                UpdateProjectiles(delta);
+                AdvanceElements(delta);
+            }
             if (integrity <= 0f)
             {
                 StartGateBreach();
                 return;
             }
 
-            shotDelay = Mathf.Max(0f, shotDelay - delta);
-            if (WeaponAvailableAt(PrecisionCannon, Wave) && !IsDeploying(PrecisionCannon) &&
-                SupportCanFire(PrecisionCannon) && shotDelay <= 0f &&
-                TryAimStraightCannon(out Vector2 direction))
+            AdvanceResidents(delta);
+            if (!AutoGarden)
             {
-                bool precision = CannonPrecisionReady;
-                Fire(direction, precision);
-                if (precision)
-                    cannonTechniqueTravel = 0f;
-                float baseInterval = MortarAvailable || SniperAvailable ? 0.46f : 0.28f;
-                bool manual = selectedWeapon == PrecisionCannon;
-                if (manual && IsSecondStage)
-                    baseInterval = 0.36f;
-                float roleRate = manual ? 1f : CannonSupportFireRate;
-                shotDelay = baseInterval / (roleRate * (1f + UpgradeRank(Upgrade.Rate, PrecisionCannon) * 0.24f));
+                if (ManualCannonActive) AdvanceCannonTrialMagazine(delta);
+                else AdvanceCannonFire(delta);
+                AdvanceMortar(delta);
+                AdvanceSniperSupport(delta);
             }
-
-            AdvanceMortar(delta);
-            AdvanceSniperSupport(delta);
 
             if (WaveTimeLeft > 0f || enemies.Count > 0 || destructionTimeLeft > 0f || HasPendingWaveImpact())
                 return;
 
+#if UNITY_EDITOR
+            if (campaignCannonActive)
+            {
+                FinishCampaignCannonComparison(true);
+                return;
+            }
+#endif
             if (wave >= CurrentStage.Waves)
             {
                 EndRun(true);
@@ -353,11 +445,7 @@ namespace Douyin.Prototype
             }
 
             ClearProjectiles();
-            bool supportChoiceNext = stageIndex == 0 && Wave == 1;
-            if (BuildRewardPending && !supportChoiceNext)
-                OfferStageBuild();
-            else
-                BeginWaveTransition();
+            BeginWaveTransition();
         }
 
         private void BeginWaveTransition()
@@ -371,13 +459,6 @@ namespace Douyin.Prototype
             waveTransitionRemaining = Mathf.Max(0f, waveTransitionRemaining - delta);
             if (waveTransitionRemaining > 0f)
                 return;
-
-            if (stageIndex == 0 && Wave == 1 && firstSupportWeapon < 0)
-            {
-                state = RunState.ChoosingSupport;
-                PlayUiSound(UiSound.UpgradeOffer);
-                return;
-            }
 
             StartNextWave();
         }
@@ -396,8 +477,7 @@ namespace Douyin.Prototype
         private void StartNextWave()
         {
             mortarShotPending = false;
-            bool hasQueuedControl = queuedControlWeapon >= 0;
-            if (hasQueuedControl)
+            if (queuedControlWeapon >= 0)
             {
                 requestedWeapon = queuedControlWeapon;
                 queuedControlWeapon = -1;
@@ -408,17 +488,9 @@ namespace Douyin.Prototype
             if (stageIndex == 0 && Wave < CurrentStage.Waves && buildDrop == BuildDrop.Missed)
                 buildDrop = BuildDrop.Waiting;
             CaptureWaveStart();
-            int unlocked = -1;
-            if (stageIndex == 0)
-            {
-                for (int weapon = PrecisionCannon; weapon <= SniperWeapon; weapon++)
-                    if (Wave == WeaponUnlockWave(weapon))
-                        unlocked = weapon;
-            }
-            offerControlAfterDeployment = unlocked >= 0 && !hasQueuedControl;
-            offerBuildAfterDeployment = stageIndex == 0 && Wave == 2 && unlocked >= 0 && BuildRewardPending;
+            offerControlAfterDeployment = false;
             spawnDelay = stageIndex == 0 && wave == CurrentStage.Waves ? 5f : 0.35f;
-            PrepareWaveFormation(unlocked);
+            PrepareWaveFormation(-1);
             RefreshWeaponUnlocks();
             state = RunState.Fighting;
         }
@@ -442,6 +514,9 @@ namespace Douyin.Prototype
             if (state != RunState.Fighting && state != RunState.BetweenWaves)
                 return;
 
+#if UNITY_EDITOR
+            StopCannonHumanRecording(campaignCannonFinished ? (campaignCannonWon ? "won" : "lost") : "paused");
+#endif
             resumeBattleState = state;
             state = RunState.Paused;
             mortarShotPending = false;
@@ -453,7 +528,11 @@ namespace Douyin.Prototype
 
         private void ResumeBattle()
         {
-            if (state != RunState.Paused)
+            if (state != RunState.Paused || sniperTrialFinished
+#if UNITY_EDITOR
+                || (campaignCannonActive && campaignCannonFinished)
+#endif
+                )
                 return;
 
             state = resumeBattleState;
@@ -488,6 +567,11 @@ namespace Douyin.Prototype
             SpawnEnemy(type, null);
         }
 
+        // Tools/frontier_ground.py keeps the inner 416 design units free of solid rock.
+        private const float RiftLaneInset = 62f;
+        private bool InCrystalRift => !WeaponTrialActive && stageIndex / ChapterSize == 5;
+        private float RiftHalfWidth => (LayoutWidth * .5f - RiftLaneInset - 6f) * (2f * PortraitCameraSize / LayoutHeight);
+
         private void SpawnEnemy(EnemyType type, Vector2? formationOffset)
         {
             SpawnEnemyWithVariant(type, formationOffset, null);
@@ -499,12 +583,10 @@ namespace Douyin.Prototype
             {
                 SpriteRenderer body = Shape("Enemy", square, Vector2.zero, Vector2.one, Color.white, 4);
                 enemySpriteMaterial = body.sharedMaterial;
-                SpriteRenderer bar = Shape("Health", square, Vector2.zero, Vector2.one, Mint, 5);
-                bar.transform.SetParent(body.transform, false);
                 SpriteRenderer shadow = Shape("Enemy contact shadow", circle, Vector2.zero, Vector2.one,
-                    new Color(0.02f, 0.04f, 0.13f, 0.50f), 1);
+                    new Color(0.044f, 0.061f, 0.12f, 0.56f), 1);
                 shadow.transform.SetParent(body.transform, false);
-                enemyPool.Push(new Enemy { Body = body, HealthBar = bar, GroundShadow = shadow });
+                enemyPool.Push(new Enemy { Body = body, GroundShadow = shadow });
             }
 
             Enemy enemy = enemyPool.Pop();
@@ -576,7 +658,6 @@ namespace Douyin.Prototype
                 enemy.Size *= variant.Size;
                 enemy.Body.transform.localScale *= variant.Size;
             }
-            enemy.HealthBar.sortingOrder = type == EnemyType.BuildCarrier ? 8 : 5;
             if (enemy.Body.sharedMaterial != enemySpriteMaterial)
                 enemy.Body.SetPropertyBlock(null);
             enemy.Body.sharedMaterial = enemy.HordeFrames != null ? enemySpriteMaterial :
@@ -585,8 +666,9 @@ namespace Douyin.Prototype
                 type == EnemyType.Boss || type == EnemyType.Stonekin;
             enemy.GroundShadow.transform.localPosition = Vector3.down * (upright ? 0.43f : 0.23f);
             enemy.GroundShadow.enabled = true;
+            enemy.GroundShadow.color=new Color(.044f,.02f,.056f,.5f);
             enemy.GroundShadow.transform.localScale = upright ? new Vector3(0.60f, 0.22f, 1f) :
-                new Vector3(0.85f, 0.43f, 1f);
+                new Vector3(0.91f, 0.47f, 1f);
             if (type == EnemyType.Moonwing)
                 enemy.GroundShadow.transform.localScale = new Vector3(0.82f, 0.27f, 1f);
             if (type == EnemyType.Colossus)
@@ -605,8 +687,16 @@ namespace Douyin.Prototype
             }
             BindHordeRenderer(enemy, hordeKey);
             ConfigureCrowdFootprint(enemy, upright);
+            // The offset belongs to the painted shadow, never to the crowd solver.
+            if (daylightTrio && enemy.FieldRow > 0)
+                enemy.GroundShadow.transform.localPosition += DayShadowOffset;
             Vector2 start = transform.InverseTransformPoint(spawnBand.position);
-            float halfWidth = spawnBand.localScale.x * 0.5f;
+            // Separation uses the feet. At a cliff the entire silhouette must fit, even
+            // for a lone enemy. Reset the limit on every spawn because enemies are pooled.
+            float halfWidth = InCrystalRift ? RiftHalfWidth : spawnBand.localScale.x * 0.5f;
+            enemy.TerrainLimitX = InCrystalRift
+                ? Mathf.Max(0f, halfWidth - Mathf.Max(enemy.CrowdHalfSize.x, enemy.Body.transform.localScale.x * .5f))
+                : float.PositiveInfinity;
             if (formationOffset.HasValue)
                 start += formationOffset.Value;
             else if (type != EnemyType.Boss && type != EnemyType.Colossus)
@@ -617,6 +707,16 @@ namespace Douyin.Prototype
             float originalApproach = start.y - (OriginalGateY + 0.18f + enemy.Size * 0.5f);
             if (originalApproach > 0f)
                 enemy.Speed *= Mathf.Clamp01((originalApproach - (GateY - OriginalGateY)) / originalApproach);
+            enemy.EntryTimeLeft = 0f;
+            if (stageIndex == 0 && type == EnemyType.Colossus)
+            {
+                // Bring the silhouette into view before the banner fades. Keep the same
+                // total unimpeded travel time by slowing the walk after the entrance.
+                float distance = start.y - EnemyStopY(enemy);
+                enemy.EntryTimeLeft = OpeningEntryDuration;
+                enemy.Speed *= (distance - OpeningEntryDistance) / distance;
+            }
+            start.x = enemy.TerrainX(start.x);
             enemy.Position = start;
             enemy.StrideAngle = Mathf.Repeat(3.1f * start.x + 2.2f * start.y, Mathf.PI * 2f);
             enemy.SpawnLaneX = start.x;
@@ -624,13 +724,21 @@ namespace Douyin.Prototype
                 activeBuildCarrier = enemy;
             else
                 RouteAroundBuildCarrier(enemy, activeBuildCarrier?.Position.y ?? 0f, float.MaxValue);
+            BindGardenBug(enemy);
+            enemy.Position=SolidContact(enemy,enemy.Position);
             PrepareGateCharge(enemy);
             UpdateEnemyAnimation(enemy, 0f);
             enemy.CrowdLift = enemy.Type == EnemyType.Moonwing ? MoonwingLift(enemy, enemy.Position.y) : 0f;
             UpdateEnemyRenderPosition(enemy);
-            PrepareEnemyHealthTrack(enemy);
             enemy.Body.gameObject.SetActive(true);
-            UpdateEnemyHealthBar(enemy);
+#if UNITY_EDITOR
+            if (campaignCannonActive)
+            {
+                campaignCannonWall.Remove(enemy);
+                if (enemy == campaignTimingHeavy)
+                    ResetCampaignCannonTiming(); // A pooled enemy may reappear in a later pack.
+            }
+#endif
             enemies.Add(enemy);
         }
 
@@ -641,7 +749,9 @@ namespace Douyin.Prototype
             enemy.MaxHealth = health;
             enemy.Speed = speed;
             enemy.ContactDamage = damage;
+            enemy.BriarTime = enemy.BriarAge = enemy.IceTime = 0f;
             enemy.SlowTime = 0f;
+            enemy.FrostTintTime = 0f;
             enemy.FlashTime = 0f;
             enemy.PoseHold = 0f;
             enemy.DeathAge = 0f;
@@ -668,34 +778,65 @@ namespace Douyin.Prototype
         private void MoveEnemies(float delta)
         {
             Enemy carrier = activeBuildCarrier;
+            // Capture the carrier before its early move for lane routing.
             if (carrier != null)
+            {
+                carrier.BugOrigin = carrier.Position;
                 carrier.Position.y = NextEnemyY(carrier, EnemyStopY(carrier), delta);
+            }
 
             foreach (Enemy enemy in enemies)
             {
+                if (enemy != carrier) enemy.BugOrigin = enemy.Position;
                 enemy.GuardOpenTime = Mathf.Max(0f, enemy.GuardOpenTime - delta);
-                if (UsesColossusVideo(enemy) || UsesMossMotionVideo(enemy) ||
+                if (enemy.FieldRow > 0 || UsesColossusVideo(enemy) || UsesMossMotionVideo(enemy) ||
                     UsesEmberFoxMotionVideo(enemy) || UsesStonekinMotionVideo(enemy) || UsesGateWardenMotion(enemy))
                     enemy.PreviousStrideY = enemy.Position.y;
                 if (enemy != carrier)
-                    enemy.Position.y = NextEnemyY(enemy, EnemyStopY(enemy), delta);
-                RouteAroundBuildCarrier(enemy, carrier?.Position.y ?? 0f, 4.6f * delta);
+                    enemy.Position.y = NextEnemyY(enemy, EnemyStopY(enemy), enemy==finaleLeader?delta*FinaleStride:delta);
+                if (enemy.EntryTimeLeft > 0f && enemy.IceTime <= 0f)
+                    enemy.EntryTimeLeft = Mathf.Max(0f, enemy.EntryTimeLeft - delta);
+                if (WeaponTrialActive && trialLateralSpeeds.TryGetValue(enemy, out float sideSpeed))
+                    enemy.Position.x += mortarTrialActive && mortarTrialWallContacts.Contains(enemy) ? 0f : sideSpeed * delta;
+                else
+                    RouteAroundBuildCarrier(enemy, carrier?.Position.y ?? 0f, 4.6f * delta);
                 enemy.CrowdLift = enemy.Type == EnemyType.Moonwing ? MoonwingLift(enemy, enemy.Position.y) : 0f;
             }
+            if(pathShown)
+                foreach(var walker in enemies) walker.Position=SolidContact(walker,walker.Position);
             ResolveCrowdMovement(delta);
 
             for (int i = enemies.Count - 1; i >= 0; i--)
             {
                 Enemy enemy = enemies[i];
+                if (mortarTrialActive)
+                    ClampMortarTrialLane(enemy);
                 float stopY = EnemyStopY(enemy);
                 if (enemy.Position.y <= stopY)
                 {
+                    if (sniperTrialActive)
+                    {
+                        TrialEnemyLeaked(i);
+                        continue;
+                    }
+                    if (mortarTrialActive || cannonTrialActive)
+                        RecordTrialWallContact(enemy);
+#if UNITY_EDITOR
+                    RecordCampaignCannonWall(enemy);
+#endif
                     if (enemy.Type == EnemyType.BuildCarrier)
                     {
                         buildDrop = BuildDrop.Missed;
                         ReleaseEnemy(i);
                         continue;
                     }
+#if UNITY_EDITOR
+                    if (AdvanceCampaignCannonHeavyAttack(enemy))
+                    {
+                        // The comparison heavy telegraphs its first strike instead of dealing contact damage.
+                    }
+                    else
+#endif
                     if (enemy.Variant?.Trait == HordeTrait.Spitter)
                     {
                         StrikeGateFromRange(enemy, delta);
@@ -714,7 +855,7 @@ namespace Douyin.Prototype
                     }
                     else if (!UsesAnimatedWallSlam(enemy) && !UsesStonekinWallStrike(enemy))
                     {
-                        integrity = Mathf.Max(0f, integrity - enemy.ContactDamage * delta);
+                        StrikeGate(enemy.ContactDamage * delta);
                         if (enemy.HordeRenderer == null || !enemy.HordeRenderer.enabled)
                             NotifyGateContact(enemy.Position.x);
                     }
@@ -726,19 +867,20 @@ namespace Douyin.Prototype
                     if (enemy.TraitTimer <= 0f)
                     {
                         enemy.Health = Mathf.Min(enemy.MaxHealth, enemy.Health + enemy.MaxHealth * 0.035f * delta);
-                        UpdateEnemyHealthBar(enemy);
                     }
                 }
-                if (IsGuardedStageBoss(enemy))
-                    UpdateEnemyHealthBar(enemy);
                 enemy.FlashTime = Mathf.Max(0f, enemy.FlashTime - delta);
                 enemy.HitReactionTime = Mathf.Max(0f, enemy.HitReactionTime - delta);
                 UpdateEnemyHitColor(enemy);
+                StepGardenBug(enemy,delta);
                 UpdateEnemyAnimation(enemy, delta);
                 enemy.CrowdLift = enemy.Type == EnemyType.Moonwing ? MoonwingLift(enemy, enemy.Position.y) : 0f;
                 UpdateEnemyRenderPosition(enemy);
                 UpdateGateChargeArt(enemy);
+                if(enemy.BriarTime>0){ enemy.BriarAge+=delta; enemy.BriarTime-=delta; }
+                enemy.IceTime -= delta;
                 enemy.SlowTime -= delta;
+                if (enemy.FrostTintTime > 0f) enemy.FrostTintTime -= delta;
             }
         }
 
@@ -747,9 +889,20 @@ namespace Douyin.Prototype
         private float EnemyStopY(Enemy enemy) => EnemyGateLine + enemy.Size * 0.5f +
             (enemy.Variant?.Trait == HordeTrait.Spitter ? 1.10f : 0f);
 
+        private const float OpeningEntryDuration = 1.15f;
+        private const float OpeningEntryDistance = 6.25f;
+
         private static float NextEnemyY(Enemy enemy, float stopY, float delta)
         {
+            if (enemy.IceTime > 0) return enemy.Position.y;
             float speed = enemy.SlowTime > 0f ? enemy.Speed * 0.48f : enemy.Speed;
+            if (enemy.EntryTimeLeft > 0f)
+            {
+                float from = enemy.EntryTimeLeft / OpeningEntryDuration;
+                float to = Mathf.Max(0f, (enemy.EntryTimeLeft - delta) / OpeningEntryDuration);
+                float advance = OpeningEntryDistance * (Mathf.SmoothStep(0f, 1f, from) - Mathf.SmoothStep(0f, 1f, to));
+                return Mathf.Max(stopY, enemy.Position.y - advance - speed * delta);
+            }
             if (enemy.Variant?.Trait == HordeTrait.Rush && enemy.Health < enemy.MaxHealth * 0.55f)
                 speed *= 1.40f;
             return Mathf.MoveTowards(enemy.Position.y, stopY, speed * delta);
@@ -862,11 +1015,11 @@ namespace Douyin.Prototype
             }
         }
 
-        private static Vector2 ConstrainCrowdPosition(Enemy enemy, Vector2 position, float gateLine, float laneEdge)
+        private Vector2 ConstrainCrowdPosition(Enemy enemy, Vector2 position, float gateLine, float laneEdge)
         {
-            float edge = Mathf.Max(0f, laneEdge - enemy.CrowdHalfSize.x);
+            float edge = enemy.CrowdLimitX(laneEdge);
             float floor = gateLine + enemy.Size * 0.5f;
-            return new Vector2(Mathf.Clamp(position.x, -edge, edge), Mathf.Max(floor, position.y));
+            return SolidContact(enemy,new Vector2(Mathf.Clamp(position.x, -edge, edge), Mathf.Max(floor, position.y)));
         }
 
         private void ClearCrowdCells()
@@ -936,8 +1089,8 @@ namespace Douyin.Prototype
                         if (displacement == Vector2.zero)
                             continue;
 
-                        float enemyEdge = Mathf.Max(0f, laneEdge - enemy.CrowdHalfSize.x);
-                        float otherEdge = Mathf.Max(0f, laneEdge - other.CrowdHalfSize.x);
+                        float enemyEdge = enemy.CrowdLimitX(laneEdge);
+                        float otherEdge = other.CrowdLimitX(laneEdge);
                         if (resolveCore && Mathf.Abs(difference.x) < width * 0.70f &&
                             Mathf.Abs(foot.x) > enemyEdge - 0.24f &&
                             Mathf.Abs(other.Position.x) > otherEdge - 0.24f)
@@ -992,7 +1145,7 @@ namespace Douyin.Prototype
             if (displacement == Vector2.zero)
                 return Vector2.zero;
 
-            float edge = Mathf.Max(0f, laneEdge - enemy.CrowdHalfSize.x);
+            float edge = enemy.CrowdLimitX(laneEdge);
             float floor = gateLine + enemy.Size * 0.5f;
             if (enemy.Position.y + displacement.y < floor)
             {
@@ -1031,6 +1184,45 @@ namespace Douyin.Prototype
             return difference * (1f / Mathf.Sqrt(distanceSquared) - 1f);
         }
 
+        // Weapon tuning is independent of the stage. Only the control role and upgrades change it.
+        private bool IsMainCannon => selectedWeapon == PrecisionCannon;
+        private const float HeavyBreechIntervalScale = 1.65f;
+        private const float HeavyBreechLargeHitScale = 1.80f;
+        private bool HeavyBreechEquipped => UpgradeRank(Upgrade.HeavyBreech, PrecisionCannon) > 0;
+
+        private void AdvanceCannonFire(float delta)
+        {
+            shotDelay = Mathf.Max(0f, shotDelay - delta);
+            bool canFireCannon = WeaponAvailableAt(PrecisionCannon, Wave) && !IsDeploying(PrecisionCannon) &&
+                SupportCanFire(PrecisionCannon);
+            // Service the second shot first; never bunch a new volley onto the same frame.
+            if (!AdvanceTwinShot(delta, canFireCannon) && canFireCannon && shotDelay <= 0f &&
+                TryAimStraightCannon(out Vector2 direction))
+            {
+                bool precision = CannonPrecisionReady;
+                Fire(direction, precision);
+                if (precision)
+                    cannonTechniqueTravel = 0f;
+                shotDelay = CannonFireInterval();
+            }
+        }
+
+        private float CannonFireInterval()
+        {
+            float interval = IsMainCannon ? 0.36f : 0.46f;
+            float roleRate = IsMainCannon ? 1f : CannonSupportFireRate;
+            if (Deployed(BaseSite.Post)) roleRate *= 1.12f;
+            return interval * EquipmentIntervalMultiplier(PrecisionCannon) * (HeavyBreechEquipped ? HeavyBreechIntervalScale : 1f) /
+                (roleRate * (1f + UpgradeRank(Upgrade.Rate, PrecisionCannon) * 0.24f));
+        }
+
+        private float CannonShellDamage(float ammoPackBonus)
+        {
+            float bonus = IsMainCannon ? 12f : 0f;
+            return 23f +
+                7f * UpgradeRank(Upgrade.Power, PrecisionCannon) + ammoPackBonus + bonus;
+        }
+
         private void Fire(Vector2 direction, bool precision = false)
         {
 #if UNITY_EDITOR
@@ -1038,24 +1230,53 @@ namespace Douyin.Prototype
             if (selectedWeapon == PrecisionCannon)
                 campaignAudit?.CountProfileCannonShot(precision);
 #endif
+            RecordCampaignCannonAction("自动开火");
+            PlayCannonShot(direction);
+            float ammoPackBonus = 5f * UpgradeRank(Upgrade.Mortar, PrecisionCannon);
+            float damage = CannonShellDamage(ammoPackBonus);
+            int twinRank = UpgradeRank(Upgrade.Twin, PrecisionCannon);
+            LaunchStraightShell(damage, 0f, true, direction, ammoPackBonus, precision);
+            if (twinRank > 0)
+            {
+                float multiplier = TwinShotMultiplier(twinRank);
+                twinShotDelay = TwinShotInterval;
+                twinShotDamage = damage * multiplier;
+                twinShotAmmoBonus = ammoPackBonus * multiplier;
+            }
+        }
+
+        private const float TwinShotInterval = 0.18f;
+        private float twinShotDelay;
+        private float twinShotDamage;
+        private float twinShotAmmoBonus;
+
+        private bool AdvanceTwinShot(float delta, bool canFire)
+        {
+            if (twinShotDelay <= 0f)
+                return false;
+            twinShotDelay = Mathf.Max(0f, twinShotDelay - delta);
+            if (twinShotDelay > 0f)
+                return true;
+            if (!canFire)
+                return false;
+
+            // A manual follow-up is committed even into an empty lane. Its muzzle position
+            // is sampled at launch, so the player can move between the two shells.
+            Vector2 direction = Vector2.up;
+            if (selectedWeapon != PrecisionCannon && !TryAimStraightCannon(out direction))
+                return false;
+            PlayCannonShot(direction);
+            LaunchStraightShell(twinShotDamage, 0f, false, direction, twinShotAmmoBonus);
+            return true;
+        }
+
+        private void PlayCannonShot(Vector2 direction)
+        {
             cannonFacing = direction;
             cannonShotAge = 0f;
             UpdateTurretAnimation(0f);
             PlayEmplacementEffects(direction);
             PlayBattleSound(turretShotClip, ref nextShotSound, 0.10f, WeaponSoundVolume(PrecisionCannon, 0.46f));
-            float ammoPackBonus = 5f * UpgradeRank(Upgrade.Mortar, PrecisionCannon);
-            float damage = 23f + 2f * progress.gunRank + 7f * UpgradeRank(Upgrade.Power, PrecisionCannon) + ammoPackBonus;
-            if (IsOpeningWave)
-                damage += 6f;
-            else if (IsSecondStage && selectedWeapon == PrecisionCannon)
-                damage += 12f;
-            int twinRank = UpgradeRank(Upgrade.Twin, PrecisionCannon);
-            LaunchStraightShell(damage, twinRank > 0 ? -0.10f : 0f, true, direction, ammoPackBonus, precision);
-            if (twinRank > 0)
-            {
-                float multiplier = TwinShotMultiplier(twinRank);
-                LaunchStraightShell(damage * multiplier, 0.10f, false, direction, ammoPackBonus * multiplier);
-            }
         }
 
         private void RemoveDefeatedEnemies()
@@ -1073,11 +1294,18 @@ namespace Douyin.Prototype
                 }
                 PlayBattleSound(enemyDestroyedClip, ref nextDestructionSound, 0.23f, 0.35f);
                 kills++;
+                if (cannonTrialActive && enemy.Type == EnemyType.Runner)
+                {
+                    bool blocked = !mortarTrialWallContacts.Contains(enemy);
+                    if (blocked)
+                        cannonTrialUrgentDefeats++;
+                    trialLog.Add($"{elapsed:00.0}s  {(blocked ? "墙前拦截" : "贴墙补救")} · {trialEnemyLabels[enemy]}");
+                }
                 BeginEnemyDeath(i);
             }
         }
 
-        private void Hit(Enemy target, float damage, Vector2 direction)
+        private void Hit(Enemy target, float damage, Vector2 direction, bool guaranteedDefeat)
         {
             Vector2 impact = EnemyAimPoint(target);
             if (target.Type == EnemyType.Colossus)
@@ -1086,6 +1314,15 @@ namespace Douyin.Prototype
             bool heavyShot = UpgradeRank(Upgrade.Power, PrecisionCannon) > 0;
             if (target.Variant?.Trait == HordeTrait.Armored)
                 damage *= Mathf.Min(1.45f, 0.58f + 0.22f * UpgradeRank(Upgrade.ArmorBreaker, PrecisionCannon));
+#if UNITY_EDITOR
+            damage = ApplyCampaignCannonTiming(target, damage, out string timingResult);
+#endif
+            if (guaranteedDefeat)
+                damage = Mathf.Max(damage, target.Health);
+#if UNITY_EDITOR
+            if (timingResult != null)
+                AddCampaignCannonLog($"{timingResult} · {damage:0.#} 伤害");
+#endif
             DamageEnemy(target, damage, chillRank, direction, heavyShot ? 0.75f : 0.55f);
             bool standard = UsesStandardShell;
             ShellArt upgraded = UpgradedShell;
@@ -1099,36 +1336,45 @@ namespace Douyin.Prototype
             if (extracted != null && extracted.Length > 0)
                 directEffect = extracted;
             float impactSize = Mathf.Clamp(target.Size * 0.76f, standard ? 0.66f : 1.05f, 1.65f);
-            PlayBattleEffect(directEffect, impact, impactSize, standard ? 36f : chillRank > 0 ? 30f : 48f,
-                waitForWaveEnd: true);
-            Color impactTint = chillRank > 0 ? Mint : WeaponAccent[PrecisionCannon];
-            PlayImpactAccent(impactSpark, impact, new Vector2(0.24f, 0.048f) * impactSize, Vector2.up * 0.65f,
-                90f, 0.09f, impactTint, 0.45f);
-            PlayImpactAccent(impactSpark, impact, new Vector2(0.15f, 0.028f) * impactSize, new Vector2(-1.5f, 1.7f),
-                132f, 0.13f, impactTint, 0.20f);
-            PlayImpactAccent(impactSpark, impact, new Vector2(0.12f, 0.027f) * impactSize, new Vector2(1.8f, 1.2f),
-                34f, 0.11f, impactTint, 0.18f);
+            if (stageIndex == 0 && target.Type == EnemyType.Colossus)
+                impactSize = Mathf.Min(impactSize, 1.05f);
+            float fps = standard ? 36f : chillRank > 0 ? 30f : 48f;
+            ContactKind kind = chillRank > 0 ? ContactKind.Frost : heavyShot ? ContactKind.Heavy : ContactKind.Strike;
+            Color tint = chillRank > 0 ? new Color32(92,213,255,255) : heavyShot ?
+                new Color32(255,126,56,255) : new Color32(255,184,87,255);
+            float reach = Mathf.Clamp(impactSize, .78f, heavyShot ? 1.18f : 1f);
+            if (!ContactAt(impact, direction, reach, kind, tint, (directEffect?.Length ?? 0) / fps))
+                PlayBattleEffect(directEffect, impact, impactSize, fps, waitForWaveEnd: true);
         }
 
         private void DamageEnemy(Enemy enemy, float damage, int chillRank, Vector2 direction, float strength)
         {
-            if (IsGuardedStageBoss(enemy) && enemy.GuardOpenTime <= 0f)
+            if (Deployed(BaseSite.Salvage))
+            {
+                damage *= 1.15f;
+
+            }
+            if (Deployed(BaseSite.Command)) damage *= guardClock<rallyEnd?1.21f:1.08f;
+            if(enemy==markedBug && guardClock<markEnd) damage*=1.18f;
+            if (Deployed(BaseSite.Lookout) && enemy.Type is EnemyType.Boss or EnemyType.Colossus)
+            {
+                damage *= 1.3f;
+
+            }
+            if (gardenPace==null && IsGuardedStageBoss(enemy) && enemy.GuardOpenTime <= 0f)
                 damage *= enemy.Position.y > EnemyStopY(enemy) + 0.01f ? 0.46f : 0.38f;
             if (enemy.Variant?.Trait == HordeTrait.Regrowth)
                 enemy.TraitTimer = 2.4f;
+            if(enemy==finaleLeader) damage=FinaleHit(damage);
             enemy.Health = Mathf.Max(0f, enemy.Health - damage);
             if (chillRank > 0)
             {
-                if (enemy.Health > 0f && enemy.SlowTime <= 0f)
-                {
-                    Vector2 point = EnemyAimPoint(enemy) - Vector2.up * enemy.CrowdBodyHalfSize.y * 0.5f;
-                    PlayImpactAccent(impactRing, point, Vector2.one * Mathf.Clamp(enemy.Size, 0.46f, 1.6f),
-                        Vector2.zero, 0f, 0.28f, new Color32(127, 237, 255, 220), 1.65f);
-                }
-                enemy.SlowTime = Mathf.Max(enemy.SlowTime, 1.0f + 0.35f * chillRank);
+                if (enemy.Health > 0f && enemy.SlowTime <= 0f && strength < .55f)
+                    ContactAt(EnemyAimPoint(enemy),direction,.42f,ContactKind.Break,new Color32(122,220,245,255));
+                enemy.FrostTintTime = Mathf.Max(enemy.FrostTintTime, 1.0f + 0.35f * chillRank);
+                enemy.SlowTime = Mathf.Max(enemy.SlowTime, enemy.FrostTintTime);
             }
             ReactToEnemyHit(enemy, direction, strength);
-            UpdateEnemyHealthBar(enemy);
         }
 
         private static bool IsFastEnemy(EnemyType type)
@@ -1142,34 +1388,6 @@ namespace Douyin.Prototype
             return enemy.MaxHealth * (sixths / 6f + 0.00001f);
         }
 
-        private void UpdateEnemyHealthBar(Enemy enemy)
-        {
-            enemy.HealthBar.color = enemy.Type == EnemyType.BuildCarrier ? Amber : enemy.Variant?.Accent ?? Mint;
-            if (IsGuardedStageBoss(enemy))
-                enemy.HealthBar.color = CanWeakenSlam(enemy) ? Amber : enemy.GuardOpenTime > 0f ? Mint : Vibe20.Cyan;
-            enemy.HealthBar.enabled = enemy.Type == EnemyType.Boss || enemy.Type == EnemyType.Colossus || enemy.Type == EnemyType.BuildCarrier ||
-                enemy.Variant != null || enemy.Health < enemy.MaxHealth;
-            float width = Mathf.Clamp01(enemy.Health / enemy.MaxHealth);
-            if (enemy.Type == EnemyType.BuildCarrier)
-            {
-                float fillWidth = (BuildHealthBarWidth - 0.10f) / BuildCarrierSize;
-                enemy.HealthBar.transform.localScale = new Vector3(width * fillWidth, 0.083f / BuildCarrierSize, 1f);
-                enemy.HealthBar.transform.localPosition = new Vector3((width - 1f) * fillWidth * 0.5f, BuildHealthBarY, 0f);
-                return;
-            }
-            if (enemy.Type is EnemyType.Boss or EnemyType.Colossus)
-            {
-                Vector3 trackSize = enemy.HealthTrack.transform.localScale;
-                float fillWidth = trackSize.x * 0.96f;
-                enemy.HealthBar.transform.localScale = new Vector3(fillWidth * width, trackSize.y * 0.68f, 1f);
-                enemy.HealthBar.transform.localPosition = enemy.HealthTrack.transform.localPosition +
-                    Vector3.right * ((width - 1f) * fillWidth * 0.5f);
-                return;
-            }
-            enemy.HealthBar.transform.localScale = new Vector3(width, 0.038f / enemy.Size, 1f);
-            enemy.HealthBar.transform.localPosition = new Vector3((width - 1f) * 0.5f, 0.68f, 0f);
-        }
-
         private void ReleaseEnemy(int index)
         {
             Enemy enemy = enemies[index];
@@ -1181,28 +1399,60 @@ namespace Douyin.Prototype
 
         private void PoolEnemy(Enemy enemy)
         {
+            if(enemy==finaleLeader) finaleLeader=null;
+            if(markedBug==enemy) markedBug=null;
+            for(int j=0;j<crewShots.Count;j++)
+            {
+                var s=crewShots[j];
+                if(s.target!=enemy)continue;
+                s.target=null;
+                crewShots[j]=s;
+            }
+            if (guards[(int)BaseSite.Lookout].focus==enemy) guards[(int)BaseSite.Lookout].focus=null;
             enemy.Body.gameObject.SetActive(false);
             enemyPool.Push(enemy);
         }
 
-        private bool BuildRewardPending => !stageBuildApplied && buildDrop == BuildDrop.Recovered;
+        private int battleCardLevel;
+        private bool battleRefreshUsed;
+        private int cardLevelAtWaveStart;
+        private bool refreshUsedAtWaveStart;
+        private readonly int[,] cardsAtWaveStart = new int[3, System.Enum.GetValues(typeof(Upgrade)).Length];
+        private int BattleCardLimit => AutoGarden ? PickThresholds.Length : Mathf.Min(8, 4 + stageIndex);
+        private int NextCardExperience => AutoGarden ? PickThresholds[Mathf.Min(battleCardLevel,PickThresholds.Length-1)] : battleCardLevel == 0 ? 18 :
+            18 + battleCardLevel * (stageIndex == 0 ? 65 : 48);
+        private bool CardExperienceReady => battleCardLevel < BattleCardLimit && kills >= NextCardExperience &&
+            (AutoGarden ? gardenDraftDelay<=0 && (Wave < CurrentStage.Waves || !bossSpawned || enemies.Count>0) : elapsed >= 15f);
+
+        private void RefreshBattleCards()
+        {
+            if (state != RunState.Choosing || selectedUpgradeCard >= 0 || battleRefreshUsed)
+                return;
+            battleRefreshUsed = true;
+            OfferStageBuild();
+        }
 
         private void OfferStageBuild()
         {
+            if (AutoGarden) { OfferGardenDraft(); return; }
             eligibleUpgrades.Clear();
             for (int i = 0; i < upgradeRanks.Length; i++)
             {
                 Upgrade upgrade = (Upgrade)i;
-                if (stageIndex + 1 >= UpgradeUnlockStage(upgrade) && HasUpgradeRecipient(upgrade))
+                if (upgrade >= Upgrade.ArcRelay ? SupportOwned(upgrade) && upgradeRanks[i]==0 : HasUpgradeRecipient(upgrade))
                     eligibleUpgrades.Add(upgrade);
             }
 
-            if (stageIndex > 0 && integrity < MaxIntegrity)
+            if (integrity < MaxIntegrity * 0.67f)
                 eligibleUpgrades.Add(Upgrade.RepairGate);
 
             int count = 0;
-            DrawBuildCard(ref count, UpgradeKind.Stat);
-            DrawBuildCard(ref count, UpgradeKind.Mechanic);
+            DrawBuildCard(ref count, mainWeaponOnly: true);
+            DrawBuildCard(ref count, UpgradeKind.Support);
+            int beforeTradeoff = count;
+            DrawBuildCard(ref count, UpgradeKind.Tradeoff);
+            if (count == beforeTradeoff)
+                DrawBuildCard(ref count, UpgradeKind.Mechanic);
             while (count < Mathf.Min(choices.Length, eligibleUpgrades.Count))
                 DrawBuildCard(ref count);
             for (int i = count - 1; i > 0; i--)
@@ -1220,17 +1470,19 @@ namespace Douyin.Prototype
             PlayUiSound(UiSound.UpgradeOffer);
         }
 
-        private void DrawBuildCard(ref int count, UpgradeKind? kind = null)
+        private void DrawBuildCard(ref int count, UpgradeKind? kind = null, bool mainWeaponOnly = false)
         {
             if (count >= eligibleUpgrades.Count || count >= choices.Length)
                 return;
 
             int index = -1;
-            if (kind.HasValue)
+            if (kind.HasValue || mainWeaponOnly)
             {
                 int matches = 0;
                 for (int i = count; i < eligibleUpgrades.Count; i++)
-                    if (GetUpgradeKind(eligibleUpgrades[i]) == kind.Value && Random.Range(0, ++matches) == 0)
+                    if ((!kind.HasValue || GetUpgradeKind(eligibleUpgrades[i]) == kind.Value) &&
+                        (!mainWeaponOnly || CanAssignUpgrade(eligibleUpgrades[i], selectedWeapon)) &&
+                        Random.Range(0, ++matches) == 0)
                         index = i;
                 if (index < 0)
                     return;
@@ -1247,19 +1499,29 @@ namespace Douyin.Prototype
         {
             Upgrade.Twin or Upgrade.Chill or Upgrade.MortarChill or Upgrade.SniperStagger => UpgradeKind.Mechanic,
             Upgrade.RepairGate => UpgradeKind.Repair,
+            >= Upgrade.ArcRelay => UpgradeKind.Support,
+            Upgrade.HeavyBreech or Upgrade.WideMortar => UpgradeKind.Tradeoff,
             _ => UpgradeKind.Stat
         };
 
         private void PickUpgrade(int index)
         {
-            if (state != RunState.Choosing || stageBuildApplied || buildDrop != BuildDrop.Recovered ||
+            if (AutoGarden) { PickGardenSkill(index); return; }
+            if (state != RunState.Choosing ||
                 index < 0 || index >= Mathf.Min(choices.Length, eligibleUpgrades.Count))
                 return;
 
+            if (choices[index] >= Upgrade.ArcRelay)
+            {
+                if (!SupportOwned(choices[index]) || upgradeRanks[(int)choices[index]]!=0) return;
+                upgradeRanks[(int)choices[index]]=1;
+                PlayUiSound(UiSound.UpgradeConfirm);
+                FinishBuildChoice();
+                return;
+            }
             if (choices[index] == Upgrade.RepairGate)
             {
                 RepairGateToFull();
-                stageBuildApplied = true;
                 FinishBuildChoice();
                 return;
             }
@@ -1269,7 +1531,7 @@ namespace Douyin.Prototype
 
         private void AssignUpgrade(int weapon)
         {
-            if (state != RunState.Choosing || stageBuildApplied || buildDrop != BuildDrop.Recovered ||
+            if (state != RunState.Choosing ||
                 selectedUpgradeCard < 0 || selectedUpgradeCard >= Mathf.Min(choices.Length, eligibleUpgrades.Count))
                 return;
 
@@ -1278,22 +1540,15 @@ namespace Douyin.Prototype
                 return;
 
             assignedUpgradeRanks[weapon, (int)chosen]++;
-            pendingStageBuild = (int)chosen + 1;
-            pendingBuildWeapon = weapon + 1;
-            stageBuildApplied = true;
             PlayUiSound(UiSound.UpgradeConfirm);
             FinishBuildChoice();
         }
 
         private void FinishBuildChoice()
         {
-            if (offerBuildAfterDeployment)
-            {
-                offerBuildAfterDeployment = false;
-                state = RunState.Fighting;
-            }
-            else
-                BeginWaveTransition();
+            battleCardLevel++;
+            selectedUpgradeCard = -1;
+            state = RunState.Fighting;
         }
     }
 }

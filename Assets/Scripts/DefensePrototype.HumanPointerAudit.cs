@@ -235,8 +235,8 @@ namespace Douyin.Prototype
                 int hits = 0;
                 foreach (Enemy enemy in game.enemies)
                 {
-                    if (enemy.Health <= 0f || !game.TrySniperIntersection(enemy, game.SniperPivot, direction, SniperRange,
-                        out _, SniperFullChargeMargin))
+                    if (!game.TrySniperIntersection(enemy, game.SniperMuzzle(direction), direction,
+                        game.SniperChargedRange(direction), out _, SniperFullChargeMargin, true))
                         continue;
                     if (enemy.Type is EnemyType.Boss or EnemyType.Colossus or EnemyType.BuildCarrier || ++hits >= 3)
                         return true;

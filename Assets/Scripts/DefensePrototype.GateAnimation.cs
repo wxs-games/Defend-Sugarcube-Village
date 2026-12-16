@@ -74,8 +74,9 @@ namespace Douyin.Prototype
         {
             integrity = MaxIntegrity;
             ResetGateAnimation();
-            if (battleAudio != null && gateRepairClip != null)
-                battleAudio.PlayOneShot(gateRepairClip, 0.60f);
+            var cue=AutoGarden ? bindWood : gateRepairClip;
+            if (battleAudio != null && AudioReady(cue))
+                battleAudio.PlayOneShot(cue, AutoGarden ? .34f : .60f);
         }
 
         private void ResetGateAnimation()

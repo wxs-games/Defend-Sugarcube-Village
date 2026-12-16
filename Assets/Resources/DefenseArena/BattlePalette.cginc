@@ -1,43 +1,39 @@
 #ifndef DOUYIN_BATTLE_PALETTE_INCLUDED
 #define DOUYIN_BATTLE_PALETTE_INCLUDED
+#include "FrontierField.cginc"
 
-float4 _PaletteSource;
-float4 _PaletteSourceExtra;
-float4 _PaletteBands;
-float4 _PaletteDark;
-float4 _PaletteMiddle;
-float4 _PaletteLight;
+float4 _CreatureInk, _CreatureBone, _CreatureEye, _CreatureCrest, _CreatureMask;
+float4 _PaletteDark, _PaletteMiddle, _PaletteLight;
 
-float3 ApplyBattlePalette(float3 color)
+half3 ApplyBattlePalette(half3 color, half2 uv)
 {
-    if (_PaletteBands.z <= 0)
-        return color;
-
-    float3 source = color;
-#ifndef UNITY_COLORSPACE_GAMMA
-    source = LinearToGammaSpace(source);
-#endif
-
-    float blue = smoothstep(0.08, 0.20, source.b - source.r) *
-        smoothstep(0.025, 0.12, source.b - source.g);
-    float red = smoothstep(0.065, 0.23, source.r - max(source.g, source.b)) *
-        smoothstep(0.02, 0.12, source.g - source.b);
-    float green = smoothstep(0.025, 0.16, source.g - max(source.r, source.b));
-    float violet = smoothstep(0.045, 0.17, min(source.r, source.b) - source.g) *
-        smoothstep(0.025, 0.13, source.b - source.r);
-    float teal = smoothstep(0.045, 0.19, min(source.g, source.b) - source.r) *
-        smoothstep(-0.13, 0.02, source.g - source.b);
-    float plum = smoothstep(0.025, 0.14, min(source.r, source.b) - source.g);
-    float cream = smoothstep(0.06, 0.17, source.r - source.b) * smoothstep(0.38, 0.68, source.g) *
-        (1 - smoothstep(0.16, 0.28, source.r - source.g));
-    float mask = max(dot(float4(blue, red, green, violet), _PaletteSource),
-        dot(float3(teal, plum, cream), _PaletteSourceExtra.xyz));
-
-    float value = max(source.r, max(source.g, source.b));
-    float middle = smoothstep(_PaletteBands.x - 0.025, _PaletteBands.x + 0.025, value);
-    float light = smoothstep(_PaletteBands.y - 0.025, _PaletteBands.y + 0.025, value);
-    float3 mapped = lerp(_PaletteDark.rgb, _PaletteMiddle.rgb, middle);
-    mapped = lerp(mapped, _PaletteLight.rgb, light);
-    return lerp(color, mapped, saturate(mask * _PaletteBands.z));
+    if (_CreatureInk.a == 0) return color;
+    color = FieldDisplay(color);
+    half peak = max(color.r,max(color.g,color.b));
+    half value = lerp(FieldValue(color),peak,.25);
+    // Infer enamel, shell and joint regions from the original painted pose, so masks
+    // travel with deformed limbs and animated sprite sheets without a second atlas.
+    half chroma = peak - min(color.r,min(color.g,color.b));
+    half enamel = smoothstep(.70,.86,value)*smoothstep(.02,.10,color.r-color.b)*(1-_CreatureMask.x);
+    half shell = smoothstep(.14,.34,chroma + value*.19);
+    half3 joint = lerp(_CreatureInk.rgb,half3(.23,.265,.34),smoothstep(.06,.37,value));
+    half3 shadow = lerp(joint,_PaletteDark.rgb,.22);
+    half3 body = lerp(half3(.32,.36,.42),_PaletteMiddle.rgb,.59+.31*shell);
+    // Shared horn plates catch the same warm key. Identity stays on the midtone.
+    half3 sun = lerp(_PaletteLight.rgb,_CreatureBone.rgb,.42);
+    half light = saturate(.5+.64*(uv.y-uv.x));
+    half tone = value + (light-.5)*.105;
+    half3 paint = lerp(shadow,body,smoothstep(.255,.365,tone));
+    paint = lerp(paint,sun,smoothstep(.49,.59,tone));
+    half crest = smoothstep(.665,.81,tone);
+    half3 ivory = lerp(_CreatureBone.rgb,_CreatureCrest.rgb,.22);
+    paint = lerp(paint,ivory,crest*.86);
+    paint = lerp(paint,_CreatureBone.rgb,enamel*.83);
+    paint = lerp(_CreatureInk.rgb,paint,smoothstep(.048,.17,value));
+    half eye = smoothstep(.38,.65,color.r-max(color.g,color.b))*smoothstep(.60,.85,color.r);
+    half gold = smoothstep(.28,.5,color.g-color.b)*smoothstep(.76,.94,color.r);
+    paint = FieldLight(paint,uv,1);
+    paint = lerp(paint,_CreatureEye.rgb,saturate(eye*_CreatureMask.x+gold*_CreatureMask.y));
+    return FieldOutput(paint);
 }
 #endif

@@ -1,0 +1,12 @@
+{
+  "ink":"#151729", "bone":"#E6C89E", "eye":"#FFAF49",
+  "families":[
+    {"name":"苔玉","shade":"#1C4144","body":"#348564","lit":"#78B97B","crest":"#BBD79A","members":["Critter","Jawcrab","HuskMender","FenWalker","MossHorn","MossColossus"]},
+    {"name":"赤陶","shade":"#532B34","body":"#AF4930","lit":"#E58043","crest":"#F1B573","members":["Grunt","Spineshield","EmberRam"]},
+    {"name":"暮紫","shade":"#38264E","body":"#754A94","lit":"#AD81C5","crest":"#D2B5DE","members":["Runner","StitchHunter"]},
+    {"name":"琥珀","shade":"#503337","body":"#A76632","lit":"#DDA34D","crest":"#EBC687","members":["Heavy","EmberRunner","AcidSpine","AmberScythe","BoulderMaw"]},
+    {"name":"潮青","shade":"#1C3648","body":"#267580","lit":"#5BB7B1","crest":"#ABDACA","members":["Moonwing","BuildCarrier","BoneOgre","GloamGlider","MistSpitter","Tideback"]},
+    {"name":"岩银","shade":"#2C3048","body":"#576281","lit":"#95A7C0","crest":"#CED5D7","members":["Stonekin","SilverStalker","IronHeel","SaltAcolyte"]},
+    {"name":"绯棘","shade":"#432039","body":"#992E46","lit":"#DC5860","crest":"#FBA184","members":["Boss","Colossus","Stormhorn","BoneRavager"]}
+  ]
+}

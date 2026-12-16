@@ -7,6 +7,17 @@ namespace Douyin.Prototype
     public sealed partial class DefensePrototype
     {
         private Sprite critterSprite;
+        [SerializeField] private Texture2D fieldCreatureAtlas;
+        private Texture2D daylightTrio;
+        private static readonly Vector3 DayShadowOffset = new Vector3(.055f,-.085f,0f);
+        private static Vector4 DaySpriteRect(int row)
+        {
+            // Pixel bounds in the 2172 x 724 sheet. Origin is bottom left.
+            var rect = row == 1 ? new Rect(114,84,502,469) :
+                       row == 2 ? new Rect(779,20,613,680) : new Rect(1589,26,407,691);
+            return new Vector4(rect.width/2172f,rect.height/724f,rect.x/2172f,rect.y/724f);
+        }
+        private static readonly int FieldPoseUv = Shader.PropertyToID("_PoseUv");
         private Sprite buildCarrierSprite;
         private Material buildCarrierStride;
         private readonly Sprite[] beastSprites = new Sprite[(int)EnemyType.Stonekin + 1];
@@ -31,7 +42,6 @@ namespace Douyin.Prototype
         private static readonly int ColossusBlend = Shader.PropertyToID("_ColossusBlend");
         private static readonly int ColossusWalkOffset = Shader.PropertyToID("_ColossusWalkOffset");
         private static readonly int EmberFuseProgress = Shader.PropertyToID("_EmberFuseProgress");
-        private static readonly int PaletteBandsProperty = Shader.PropertyToID("_PaletteBands");
         private Sprite colossusContactSprite;
         private const float ColossusVideoImpact = 1.06f;
         private const float SlamCounterWindow = 0.32f;
@@ -167,6 +177,7 @@ namespace Douyin.Prototype
 
         private void PrepareOrganicCombat()
         {
+            if (!fieldCreatureAtlas) daylightTrio = Resources.Load<Texture2D>("DefenseArena/Daylight/Trio");
             critterSprite = Resources.Load<Sprite>("OrganicCombat/ShellCrawler");
             gateChargeArt = Resources.Load<Sprite>("OrganicCombat/GateChargeSatchel");
             strideProperties = new MaterialPropertyBlock();
@@ -303,12 +314,13 @@ namespace Douyin.Prototype
         {
             float wallDistance = groundY - (GateY + 0.18f + enemy.Size * 0.5f);
             float approach = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(wallDistance / 1.65f));
-            float wingbeat = Mathf.Cos(enemy.ArtAge * (2f * Mathf.PI * MoonwingWingbeat));
+            float wingbeat = enemy.GardenBug && enemy.GardenBug.enabled ? Mathf.Cos(enemy.BugPhase * 2f * Mathf.PI) : Mathf.Cos(enemy.ArtAge * (2f * Mathf.PI * MoonwingWingbeat));
             return (0.48f + 0.085f * wingbeat) * approach;
         }
 
         private void UpdateEnemyRenderPosition(Enemy enemy)
         {
+            if (enemy.GardenBug && enemy.GardenBug.enabled) PoseGardenBug(enemy);
             float lift = enemy.CrowdLift;
             Vector2 hitOffset = EnemyHitOffset(enemy);
             // Use the ground contact for draw order and keep the shadow planted during visual recoil.
@@ -319,6 +331,8 @@ namespace Douyin.Prototype
                 Vector3 scale = enemy.Body.transform.localScale;
                 enemy.GroundShadow.transform.localPosition = new Vector3(-hitOffset.x / scale.x,
                     (enemy.CrowdFootOffset - lift - hitOffset.y) / scale.y, 0f);
+                if (!(enemy.GardenBug && enemy.GardenBug.enabled) && daylightTrio && enemy.FieldRow > 0)
+                    enemy.GroundShadow.transform.localPosition += DayShadowOffset;
                 if (hitOffset == Vector2.zero)
                     enemy.HitDisplacement = Vector2.zero;
             }
@@ -433,14 +447,14 @@ namespace Douyin.Prototype
             if (previousAge < plantTime && enemy.EmberBurstAge >= plantTime)
             {
                 PlayBattleSound(emberBurstChargeCue, ref nextEmberBurstChargeSound, 0.10f, 0.40f);
-                PlayImpactAccent(impactRing, new Vector2(enemy.Position.x, EnemyGateLine + 0.12f),
-                    new Vector2(enemy.Size * 0.50f, enemy.Size * 0.24f), Vector2.zero, 0f, EmberBurstWindup,
+                PlayImpactAccent(impactSpark, new Vector2(enemy.Position.x, EnemyGateLine + 0.12f),
+                    new Vector2(enemy.Size * 0.50f, enemy.Size * 0.06f), Vector2.zero, 0f, EmberBurstWindup,
                     new Color(1f, 0.55f, 0.18f, 0.7f), 1.65f);
             }
             if (enemy.EmberBurstAge < plantTime + EmberBurstWindup)
                 return false;
 
-            integrity = Mathf.Max(0f, integrity - enemy.ContactDamage * 1.5f);
+            StrikeGate(enemy.ContactDamage * 1.5f);
             NotifyGateContact(enemy.Position.x);
             PlayGateExplosion(enemy.Position.x, 1.75f, ref nextEmberBurstImpactSound);
             return true;
@@ -508,7 +522,7 @@ namespace Douyin.Prototype
         }
 
         private bool UsesFittedGateCharge(Enemy enemy) =>
-            gateChargeArt != null && enemy.HordeRenderer != null && enemy.HordeRenderer.enabled;
+            gateChargeArt != null && enemy.HordeRenderer != null && enemy.HordeRenderer.enabled && !enemy.HordeRenderer.forceRenderingOff;
 
         private static void UpdateGateChargeArt(Enemy enemy)
         {
@@ -536,7 +550,7 @@ namespace Douyin.Prototype
         {
             ClearGateCharge(enemy);
             enemy.SlamCooldown = 0.55f;
-            integrity = Mathf.Max(0f, integrity - enemy.ContactDamage * 2f);
+            StrikeGate(enemy.ContactDamage * 2f);
             NotifyGateContact(enemy.Position.x);
             PlayGateExplosion(enemy.Position.x, enemy.Type == EnemyType.Colossus ? 2.70f : 1.60f, ref nextGateChargeSound);
         }
@@ -654,6 +668,14 @@ namespace Douyin.Prototype
 
         private void BindHordeRenderer(Enemy enemy, string key)
         {
+            // Reset on every pool checkout. Named variants keep their own art and rigs.
+            enemy.FieldRow = (!daylightTrio && !fieldCreatureAtlas) || enemy.Variant != null ? 0 : enemy.Type switch
+            {
+                EnemyType.Critter => 1,
+                EnemyType.Grunt => 2,
+                EnemyType.Runner => 3,
+                _ => 0
+            };
             Material material = HordeMotionMaterial(enemy, key);
             enemy.Body.enabled = material == null;
             if (material == null)
@@ -669,17 +691,29 @@ namespace Douyin.Prototype
                     hordeMesh = CreateHordeMesh();
                 var view = new GameObject("Horde joint mesh", typeof(MeshFilter), typeof(MeshRenderer));
                 view.transform.SetParent(enemy.Body.transform, false);
-                view.GetComponent<MeshFilter>().sharedMesh = hordeMesh;
+                enemy.HordeFilter = view.GetComponent<MeshFilter>();
                 enemy.HordeRenderer = view.GetComponent<MeshRenderer>();
                 enemy.HordeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 enemy.HordeRenderer.receiveShadows = false;
             }
+            bool boar = daylightTrio && enemy.FieldRow == 2;
+            if (boar && !boarMesh) boarMesh = CreateBoarMesh();
+            // The same pooled renderer may subsequently be a cat, boss or beetle.
+            enemy.HordeFilter.sharedMesh = boar ? boarMesh : hordeMesh;
             enemy.HordeRenderer.sharedMaterial = material;
             enemy.HordeRenderer.sortingLayerID = enemy.Body.sortingLayerID;
             enemy.HordeRenderer.sortingOrder = enemy.Body.sortingOrder;
             Bounds spriteBounds = UsesBoneOgreStrikePoses(enemy) ? ogreWallSlam[0].bounds : enemy.Body.sprite.bounds;
             enemy.HordeRenderer.transform.localPosition = spriteBounds.center;
-            enemy.HordeRenderer.transform.localScale = new Vector3(spriteBounds.size.x, spriteBounds.size.y, 1f);
+            enemy.HordeRenderer.transform.localScale = enemy.FieldRow > 0
+                ? new Vector3(1.08f,1.08f,1f)
+                : new Vector3(spriteBounds.size.x, spriteBounds.size.y, 1f);
+            if (daylightTrio && enemy.FieldRow > 0)
+            {
+                var view = enemy.HordeRenderer.transform;
+                view.localScale = enemy.FieldRow == 1 ? new Vector3(1.09f,1.0f,1) :
+                    enemy.FieldRow == 2 ? new Vector3(1.01f,1.06f,1) : new Vector3(.81f,1.16f,1);
+            }
             enemy.HordeRenderer.enabled = true;
         }
 
@@ -735,6 +769,15 @@ namespace Douyin.Prototype
                 return material;
             Sprite pose = atlas ? enemy.HordeFrames[0] : enemy.Body.sprite;
             material = new Material(hordeMotionShader) { name = key + " Joint Motion" };
+            if (enemy.FieldRow > 0)
+            {
+                material.SetTexture(HordePoseTexture, daylightTrio ? daylightTrio : fieldCreatureAtlas);
+                material.SetFloat("_FieldPose", daylightTrio ? 1f + enemy.FieldRow : 1f);
+                if (daylightTrio) material.SetVector(FieldPoseUv,DaySpriteRect(enemy.FieldRow));
+                if (daylightTrio && enemy.FieldRow == 2) material.EnableKeyword("BOAR_RIG");
+                hordeMotionMaterials.Add(key, material);
+                return material;
+            }
             bool useOgreStrike = UsesBoneOgreStrikePoses(enemy);
             material.SetTexture(HordePoseTexture, useOgreStrike ? ogreWallSlam[0].texture : pose.texture);
             Rect cell = pose.rect;
@@ -744,10 +787,7 @@ namespace Douyin.Prototype
             ConfigureHordeJoints(material, key);
             if (key == nameof(EnemyType.BoneOgre))
                 material.SetFloat("_BoneOgreRig", 1f);
-            if (!atlas)
-            {
-                ApplyCreaturePalette(material, enemy.Type);
-            }
+            ApplyCreaturePalette(material, enemy.Type, enemy.Variant?.ArtKey);
             material.SetFloat("_Upright", IsUprightHorde(enemy.Type) && key != "EmberRam" && key != "IronHeel" ? 1f : 0f);
             float attackKind = enemy.Variant?.Trait == HordeTrait.Spitter ? 5f : enemy.Type switch
             {
@@ -978,7 +1018,14 @@ namespace Douyin.Prototype
             if (enemy.SlowTime > 0f)
                 pace *= 0.48f;
             float previousStride = enemy.StrideAngle;
-            if ((colossusVideo || mossVideo || foxVideo || stonekinVideo || gateWardenVideo) && !stoppingEmber)
+            if (enemy.FieldRow > 0)
+            {
+                // The walk loop advances only with forward travel, including crowd stops and freeze.
+                float distance = delta > 0f ? Mathf.Max(0f, enemy.PreviousStrideY - enemy.Position.y) : 0f;
+                float stride = enemy.FieldRow == 1 ? .56f : enemy.FieldRow == 2 ? .67f : .86f;
+                enemy.StrideAngle = Mathf.Repeat(previousStride + distance * (2f * Mathf.PI) / (stride * enemy.Size), 2f * Mathf.PI);
+            }
+            else if ((colossusVideo || mossVideo || foxVideo || stonekinVideo || gateWardenVideo) && !stoppingEmber)
             {
                 float travel = delta > 0f ? Mathf.Max(0f, enemy.PreviousStrideY - enemy.Position.y) : 0f;
                 float strideLength = gateWardenVideo ? 0.46f : foxVideo ? 0.72f : mossVideo ? 0.34f : stonekinVideo ? 0.58f :
@@ -1055,7 +1102,7 @@ namespace Douyin.Prototype
                 {
                     if (UsesStonekinWallStrike(enemy))
                     {
-                        integrity = Mathf.Max(0f, integrity - enemy.ContactDamage * interval);
+                        StrikeGate(enemy.ContactDamage * interval);
                         PlayStonekinWallContact(enemy);
                     }
                     else
@@ -1116,6 +1163,22 @@ namespace Douyin.Prototype
             hordeMotionProperties.SetFloat(HordeStepTravelProperty, Mathf.Clamp(
                 enemy.Speed / (Mathf.PI * HordeStridePace(enemy) * enemy.Size), 0.042f, 0.145f));
             hordeMotionProperties.SetColor(HordeTintProperty, enemy.Body.color);
+            if (daylightTrio && enemy.FieldRow == 2) PoseBoar(enemy);
+            if (!daylightTrio && enemy.FieldRow > 0)
+            {
+                // Tools/field_creatures.py packs 16 gait poses, followed by anticipation,
+                // contact and recovery. Pose 24 coincides with PlayHordeContact.
+                int pose = Mathf.RoundToInt(enemy.StrideAngle * (8f / Mathf.PI)) & 15;
+                if (enemy.Position.y <= EnemyStopY(enemy) + .01f)
+                {
+                    float a = enemy.MotionAction;
+                    pose = 16 + Mathf.RoundToInt(a <= 1f ? a * 5f : a <= 2f ? 5f + (a - 1f)*3f : 8f + (a - 2f)*7f);
+                }
+                int cell = (enemy.FieldRow - 1) * 32 + pose;
+                const float inv = 1f / 1024f;
+                hordeMotionProperties.SetVector(FieldPoseUv, new Vector4(100f*inv,100f*inv,
+                    (2 + (cell%10)*102)*inv, (922 - (cell/10)*102)*inv));
+            }
             if (enemy.CarriesGateCharge && UsesFittedGateCharge(enemy))
             {
                 hordeMotionProperties.SetTexture(GateChargeTexture, gateChargeArt.texture);
@@ -1131,7 +1194,7 @@ namespace Douyin.Prototype
                 enemy.DeathAge / Mathf.Max(0.01f, enemy.DeathDuration), 0f));
             Vector2 direction = enemy.HitDisplacement.normalized;
             hordeMotionProperties.SetVector(HordeReactionProperty, new Vector4(direction.x, direction.y,
-                enemy.SlowTime > 0f ? 1f : 0f, 0f));
+                enemy.FrostTintTime > 0f ? 1f : 0f, 0f));
             if (UsesBoneOgreStrikePoses(enemy) && enemy.SlamAge >= 0f && (atWall || enemy.DeathDuration > 0f))
             {
                 int frame = Mathf.Min(ogreWallSlam.Length - 1, Mathf.FloorToInt(enemy.SlamAge * 24f));
@@ -1181,7 +1244,7 @@ namespace Douyin.Prototype
             int currentStrikes = Mathf.FloorToInt((enemy.ContactAge - StonekinFirstContact) / StonekinStrikeInterval);
             if (currentStrikes <= previousStrikes)
                 return;
-            integrity = Mathf.Max(0f, integrity - enemy.ContactDamage * StonekinStrikeInterval * (currentStrikes - previousStrikes));
+            StrikeGate(enemy.ContactDamage * StonekinStrikeInterval * (currentStrikes - previousStrikes));
             float clawX = currentStrikes == 0 ? -0.13f : currentStrikes == 1 ? 0.12f :
                 currentStrikes % 2 == 0 ? 0.42f : -0.13f;
             PlayStonekinWallContact(enemy, clawX);
@@ -1201,7 +1264,6 @@ namespace Douyin.Prototype
                 frame = Mathf.FloorToInt(StonekinVideoFrameAtAge(age));
             }
             SetHordeVideoAtlasRegion(stonekinMotionSheets, frame, ColossusSlamTexture, ColossusSlamUv);
-            hordeMotionProperties.SetVector(PaletteBandsProperty, Vector4.zero);
             hordeMotionProperties.SetVector(ColossusSlamPose, new Vector4(256f / 175f, 456f / 185f, 0.36f, 1f));
             hordeMotionProperties.SetFloat(ColossusBlend, blend);
         }
@@ -1243,7 +1305,6 @@ namespace Douyin.Prototype
             }
 
             SetHordeVideoAtlasRegion(emberFoxMotionSheets, frame, ColossusSlamTexture, ColossusSlamUv);
-            hordeMotionProperties.SetVector(PaletteBandsProperty, Vector4.zero);
             hordeMotionProperties.SetVector(ColossusSlamPose, new Vector4(256f / 175f, 456f / 365f, -0.03f, 1f));
             hordeMotionProperties.SetFloat(ColossusBlend, blend);
         }
@@ -1376,7 +1437,7 @@ namespace Douyin.Prototype
 
         private void SetColossusGrounding(Enemy enemy, float phase, Vector2 offset, float brace, float rearContactY)
         {
-            if (enemy.DeathDuration > 0f)
+            if (enemy.DeathDuration > 0f || (enemy.GardenBug && enemy.GardenBug.enabled))
             {
                 if (enemy.ColossusFrontContact != null)
                 {
@@ -1633,7 +1694,7 @@ namespace Douyin.Prototype
                 enemy.SlamWeakened = false;
                 ShowBattleTechnique("狙击卸力 · 防线减伤");
             }
-            integrity = Mathf.Max(0f, integrity - enemy.ContactDamage * period * effectiveHits);
+            StrikeGate(enemy.ContactDamage * period * effectiveHits);
         }
 
         private static int ColossusSlamEventsThrough(float age, float first) =>
@@ -1737,6 +1798,7 @@ namespace Douyin.Prototype
 
         private void SpawnStageBoss()
         {
+            bossTitleAt = Time.time;
             int chapterEnd = stageIndex + 1;
             HordeVariant variant = chapterEnd % ChapterSize != 0 ? null :
                 chapterEnd >= MossColossus.FirstStage ? MossColossus :
@@ -1745,6 +1807,11 @@ namespace Douyin.Prototype
                 SpawnEnemyWithVariant(variant.Species, null, variant);
             else
                 Spawn(stageIndex % 2 == 0 ? EnemyType.Colossus : EnemyType.Boss);
+#if UNITY_EDITOR
+            if(catalogueTrails) return;
+#endif
+            if(gardenPace!=null && IsChapterFinale && enemies.Count>0)
+                BeginFinale(enemies[enemies.Count-1]);
         }
 
         private int UnlockedHordeCount()
@@ -1776,7 +1843,7 @@ namespace Douyin.Prototype
             if (enemy.TraitTimer > 0f)
                 return;
             enemy.TraitTimer = SpitterInterval;
-            integrity = Mathf.Max(0f, integrity - enemy.ContactDamage * 0.65f);
+            StrikeGate(enemy.ContactDamage * 0.65f);
             Vector2 contact = new Vector2(enemy.Position.x, EnemyGateLine);
             Vector2 origin = EnemyAimPoint(enemy);
             const float flight = 0.16f;
@@ -1790,16 +1857,48 @@ namespace Douyin.Prototype
         private const int BuildCarrierSwarm = 3;
         private const float BuildCarrierSize = 2.76f;
         private const float BuildCarrierHalfWidth = 0.40f * BuildCarrierSize * EnemyScaleMultiplier;
-        private const float BuildHealthBarY = 0.52f;
-        private const float BuildHealthBarWidth = 1.20f;
         private int waveSwarmIndex;
+
+        private const float CrossfireLeadAt = 0.8f;
+        private const float CrossfireWarningAt = 2.6f;
+        private const float CrossfireWarningDuration = 1.10f;
+        private const float CrossfireRushAt = 4f;
+        private const float CrossfireEndAt = 13f;
+        private const float CrossfireLaneX = -1.08f;
+        private bool IsOpeningCrossfire => stageIndex == 0 && Wave == 2;
+        private float CrossfireTime => elapsed - WaveDuration;
+
+        private bool AdvanceOpeningCrossfire(float previousElapsed, float delta, out float spawnDelta)
+        {
+            spawnDelta = delta;
+            if (!IsOpeningCrossfire)
+                return false;
+
+            float before = previousElapsed - WaveDuration;
+            float now = CrossfireTime;
+            Vector3 band = transform.InverseTransformPoint(spawnBand.position);
+            float entry = Mathf.Max(0f, PortraitCameraSize + 0.12f - band.y);
+            if (before < CrossfireLeadAt && now >= CrossfireLeadAt)
+                SpawnEnemy(EnemyType.Heavy, new Vector2(-band.x, entry));
+            if (before < CrossfireWarningAt && now >= CrossfireWarningAt)
+                PlayUiSound(UiSound.IncomingWarning);
+            if (before < CrossfireRushAt && now >= CrossfireRushAt)
+            {
+                SpawnEnemy(EnemyType.Runner, new Vector2(CrossfireLaneX - band.x, entry));
+                SpawnEnemy(EnemyType.Runner, new Vector2(CrossfireLaneX - band.x, entry + 1.2f));
+            }
+
+            // Keep the regular swarm and its build-carrier counter off during the encounter.
+            spawnDelta = Mathf.Max(0f, now - Mathf.Max(before, CrossfireEndAt));
+            return now <= CrossfireEndAt;
+        }
 
         private float OpeningSwarmInterval()
         {
             switch (Wave)
             {
-                case 2: return waveSwarmIndex % 2 == 1 ? 9.5f : 10.0f;
-                case 3: return waveSwarmIndex % 3 == 0 ? 13.0f : 10.0f;
+                case 2: return waveSwarmIndex % 2 == 1 ? 6.5f : 13.0f; // Flank rush, then a center pack.
+                case 3: return waveSwarmIndex % 2 == 1 ? 5.5f : 16.5f; // Armor leads, then runners follow.
                 case 4: return waveSwarmIndex == 1 ? 20.0f : 12.0f;
                 default: return waveSwarmIndex % 3 == 0 ? 10.2f : 7.1f;
             }
@@ -1859,6 +1958,7 @@ namespace Douyin.Prototype
                 3 => 3,
                 _ => waveSwarmIndex == 0 ? 3 : 4
             } : CampaignSwarmRows;
+            if(gardenPace!=null) GardenPack(ref columns,ref rosterGroups);
             int sideSequence = waveFormation is WaveFormation.Feint or WaveFormation.HeavyScreen or
                 WaveFormation.Surround or WaveFormation.BossPursuit ? waveSwarmIndex / 2 : waveSwarmIndex;
             float side = (stageIndex + sideSequence) % 2 == 0 ? -1f : 1f;
@@ -1869,7 +1969,7 @@ namespace Douyin.Prototype
                 (alternating && waveSwarmIndex % 2 == 0);
             bool armoredGroup = formation == WaveFormation.Armor || pattern == EnemyPattern.Armor ||
                 (alternating && waveSwarmIndex % 2 != 0);
-            float halfWidth = spawnBand.localScale.x * 0.48f;
+            float halfWidth = InCrystalRift ? RiftHalfWidth * .96f : spawnBand.localScale.x * .48f;
             float spawnY = transform.InverseTransformPoint(spawnBand.position).y;
             float entranceHeight = Mathf.Max(0f, 6.9f - spawnY);
             foreach (Enemy enemy in enemies)
@@ -1880,29 +1980,12 @@ namespace Douyin.Prototype
                 entranceHeight = Mathf.Max(entranceHeight, enemy.Position.y + enemy.CrowdBodyHalfSize.y + 1f - spawnY);
                 break;
             }
-            bool buildCarrierWave = Wave == 1 || stageIndex == 0 && Wave < CurrentStage.Waves;
-            int buildColumn = !stageBuildApplied && buildDrop == BuildDrop.Waiting && buildCarrierWave &&
-                waveSwarmIndex == BuildCarrierSwarm
-                ? side < 0f ? 0 : columns - 1 : -1;
-            bool openingCarrierEncounter = buildColumn >= 0 && stageIndex < 2 && Wave == 1;
-            if (buildColumn >= 0)
-            {
-                float laneLimit = Mathf.Clamp(spawnBand.localScale.x * 0.5f - BuildCarrierHalfWidth, 0f, WeaponLimit);
-                float lane = openingCarrierEncounter ? side * 0.29f : FormationLane(formation, buildColumn / (float)(columns - 1), side);
-                float x = Mathf.Clamp(lane * halfWidth,
-                    -laneLimit, laneLimit);
-                float y = entranceHeight + (openingCarrierEncounter ? 0.85f : Random.Range(0.10f, 0.44f));
-                buildDrop = BuildDrop.InSwarm;
-                SpawnEnemy(EnemyType.BuildCarrier, new Vector2(x, y));
-            }
-            int count = columns * rosterGroups - (buildColumn >= 0 ? 1 : 0);
+            int count = columns * rosterGroups;
             int unlocked = UnlockedHordeCount();
             PrepareSwarmPositions(formation, count, side, halfWidth, entranceHeight);
             int positionIndex = 0;
             for (int column = 0; column < columns; column++)
             {
-                if (column == buildColumn)
-                    continue;
                 EnemyType type = (column + waveSwarmIndex) % 4 == 0 ? EnemyType.Grunt : EnemyType.Critter;
                 if (formation == WaveFormation.Armor && column == columns / 2)
                     type = EnemyType.Heavy;
@@ -1922,13 +2005,7 @@ namespace Douyin.Prototype
                     (!SniperAvailable && IsLargeEnemy(type) && !(stageIndex == 0 && Wave == 3)))
                     type = EnemyType.Grunt;
                 Vector2 entry = swarmPositions[positionIndex++];
-                if (openingCarrierEncounter && IsSecondStage && column >= 2 && column <= 4)
-                {
-                    type = EnemyType.Runner;
-                    entry.x = -side * halfWidth * (0.64f + (column - 2) * 0.10f);
-                    entry.y = entranceHeight + 0.7f + (column - 2) * 0.3f;
-                }
-                else if (stageIndex == 0 && Wave == 1 && waveSwarmIndex == 1 && column < 4)
+                if (stageIndex == 0 && Wave == 1 && waveSwarmIndex == 1 && column < 4)
                 {
                     // Give the first sniper volley a readable line of small enemies.
                     type = EnemyType.Critter;
@@ -2022,7 +2099,7 @@ namespace Douyin.Prototype
             float inward = carrier.Position.x < 0f ? 1f : -1f;
             float laneShift = Mathf.Max(0f, separation - (enemy.SpawnLaneX - carrier.Position.x) * inward);
             float blend = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(depth, depth + 0.85f, distance));
-            float desiredX = enemy.SpawnLaneX + inward * laneShift * blend;
+            float desiredX = enemy.TerrainX(enemy.SpawnLaneX + inward * laneShift * blend);
             bool movingInward = laneShift * blend > 0f && (desiredX - enemy.Position.x) * inward > 0f;
             enemy.Position.x = Mathf.MoveTowards(enemy.Position.x, desiredX, movingInward ? maxLaneStep : maxLaneStep * 0.18f);
         }
@@ -2048,34 +2125,6 @@ namespace Douyin.Prototype
                     return EnemyType.BoneOgre;
             }
             return EnemyType.Critter;
-        }
-
-        private void PrepareEnemyHealthTrack(Enemy enemy)
-        {
-            bool carriesBuild = enemy.Type == EnemyType.BuildCarrier;
-            bool boss = enemy.Type is EnemyType.Boss or EnemyType.Colossus;
-            bool visible = carriesBuild || boss;
-            if (visible && enemy.HealthTrack == null)
-            {
-                enemy.HealthTrack = Shape("Enemy health track", square, Vector2.zero, Vector2.one, new Color32(40, 28, 35, 255), 9);
-                enemy.HealthTrack.transform.SetParent(enemy.Body.transform, false);
-            }
-            if (enemy.HealthTrack == null)
-                return;
-
-            enemy.HealthTrack.gameObject.SetActive(visible);
-            if (boss)
-            {
-                float barWidth = enemy.Type == EnemyType.Colossus ? 2.40f : 1.60f;
-                enemy.HealthTrack.transform.localScale = new Vector3(barWidth / enemy.Body.transform.localScale.x, 0.12f / enemy.Size, 1f);
-                enemy.HealthTrack.transform.localPosition = Vector2.down * (enemy.Type == EnemyType.Colossus ? 0.48f : 0.63f);
-            }
-            else if (carriesBuild)
-            {
-                enemy.HealthTrack.transform.localScale = new Vector3(BuildHealthBarWidth / BuildCarrierSize, 0.135f / BuildCarrierSize, 1f);
-                enemy.HealthTrack.transform.localPosition = Vector2.up * BuildHealthBarY;
-            }
-            enemy.HealthBar.sortingOrder = visible ? 10 : 5;
         }
 
         private void UpdateBuildCarrierAnimation(Enemy enemy, float delta)

@@ -49,6 +49,7 @@ namespace Douyin.Prototype
             private readonly DefensePrototype game;
             private readonly int lastStage;
             private readonly string outputPath;
+            public bool SkipPurchases;
             private bool tactical;
             private readonly bool compareSkill;
             private readonly System.Collections.Generic.List<Vector2> forecastPositions = new();
@@ -125,11 +126,14 @@ namespace Douyin.Prototype
             {
                 Random.InitState(1729 + stage * 17 + (compareSkill ? game.skillComparisonSeedOffset : 0));
                 game.progress = JsonUtility.FromJson<Progress>(JsonUtility.ToJson(campaignProgress));
+                game.progress.clearedStages=Math.Max(game.progress.clearedStages,stage);
+                game.EnsureCharacterRanks();
+                game.InitializeBaseProgress();
                 game.stageIndex = stage;
                 game.chapterIndex = stage / ChapterSize;
                 game.state = RunState.Ready;
                 game.SelectControlWeapon(weapon);
-                if (stage > 0)
+                if (stage > 0 && !SkipPurchases)
                 {
                     game.BuyWorkshopUpgrade(true);
                     game.BuyWorkshopUpgrade(false);
@@ -224,6 +228,11 @@ namespace Douyin.Prototype
                 for (int i = 0; i < count; i++)
                 {
                     Upgrade card = game.choices[i];
+                    if(card>=Upgrade.ArcRelay){
+                        game.PickUpgrade(i);
+                        newBuild=card.ToString();
+                        return;
+                    }
                     if (card == Upgrade.RepairGate)
                     {
                         if (game.integrity < game.MaxIntegrity * 0.30f)
@@ -508,7 +517,7 @@ namespace Douyin.Prototype
                 if (timing == null && cannonTiming == null)
                 {
                     weapon++;
-                    if (weapon <= SniperWeapon)
+                    if (weapon <= SniperWeapon && stage>=UnitClearRequirements[weapon])
                         return;
                     weapon = 0;
                 }

@@ -50,8 +50,21 @@ namespace Douyin.Prototype
             return interval * CurrentStage.SpawnIntervalMultiplier;
         }
 
+        // First-clear curve. Fourth stage gives the new duo room before the chapter finale.
+        private static readonly float[] EarlyHealth={.78f,.72f,.96f,.84f,.94f,.78f,1.09f};
+        private static readonly float[] EarlyBoss={.53f,.62f,1.95f,.74f,1.56f,.77f,2.42f};
+        private static readonly float[] EarlyContact={.65f,.64f,.88f,.76f,.82f,.64f,1.06f};
         private void ApplyCampaignEnemyPressure(Enemy enemy, EnemyType type)
         {
+            if(gardenPace!=null && type!=EnemyType.BuildCarrier)
+            {
+                bool boss=type is EnemyType.Boss or EnemyType.Colossus;
+                // Health is budgeted in absolute points for bosses, before any chapter variant.
+                enemy.MaxHealth=boss ? gardenPace.boss : enemy.MaxHealth*gardenPace.health;
+                enemy.ContactDamage=boss ? gardenPace.contact*18 : enemy.ContactDamage*gardenPace.contact;
+                enemy.Health=enemy.MaxHealth;
+                return;
+            }
             if (type is EnemyType.Boss or EnemyType.Colossus)
             {
                 enemy.MaxHealth *= Pressure.BossHealth * (IsChapterFinale ? 1.10f : 1f);
@@ -65,6 +78,19 @@ namespace Douyin.Prototype
             else
                 enemy.ContactDamage *= Pressure.ContactDamage * (IsChapterFinale ? 1.12f : 1f);
 
+            // Keep the opening waves approachable and concentrate the first preparation check
+            // in the finale, where both the boss and its escort threaten the wall.
+            if (stageIndex == ChapterSize - 1 && Wave == CurrentStage.Waves)
+            {
+                const float firstFinalePressure = 1.13f;
+                enemy.MaxHealth *= firstFinalePressure;
+                enemy.ContactDamage *= firstFinalePressure;
+            }
+            if(!WeaponTrialActive && stageIndex<EarlyHealth.Length && type!=EnemyType.BuildCarrier)
+            {
+                enemy.MaxHealth *= type is EnemyType.Boss or EnemyType.Colossus ? EarlyBoss[stageIndex] : EarlyHealth[stageIndex];
+                enemy.ContactDamage *= EarlyContact[stageIndex];
+            }
             enemy.Health = enemy.MaxHealth;
         }
     }

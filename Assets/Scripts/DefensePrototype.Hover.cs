@@ -35,7 +35,7 @@ namespace Douyin.Prototype
                 view.sharedMaterial = hoverMaterial;
                 SpriteRenderer hull = weapon == PrecisionCannon ? heavyTravelArt :
                     weapon == MortarWeapon ? mortarCarriageArt : sniperDeck;
-                if (hull == null)
+                if (hull == null || weapon == SniperWeapon)
                     continue;
 
                 SpriteRenderer emitter = Shape("Magnetic chassis emitter " + weapon, hull.sprite,
@@ -70,22 +70,25 @@ namespace Douyin.Prototype
 
         private float HoverBodyOffset(int weapon)
         {
-            int slot = System.Array.IndexOf(supportWeapons, weapon);
-            float lift = slot < 0 ? 0f : supportLift[slot];
+            if (weapon == MortarWeapon && starFrames != null) return .025f;
+            if (weapon == PrecisionCannon && crawlerTurn) return 0.045f;
             float clearance = weapon == MortarWeapon ? 0.035f : weapon == SniperWeapon ? 0.045f : 0f;
-            return clearance + Mathf.Lerp(0.08f + Mathf.Sin(Time.time * 5f + weapon * 1.8f) * 0.023f, 0.045f, lift);
+            return clearance + 0.08f + Mathf.Sin(Time.time * 5f + weapon * 1.8f) * 0.023f;
         }
 
         private void UpdateHoverFields(float delta)
         {
             mortarCarriageArt.transform.localPosition = Vector3.up *
-                (HoverBodyOffset(MortarWeapon) - mortarRecoil * FormationArtScale);
+                (HoverBodyOffset(MortarWeapon) - (mortarUsesVideoAim ? 0f : mortarRecoil * FormationArtScale));
+            SyncStarCrawler();
             UpdateMortarPaint();
+            SyncCrawlerTurn();
             for (int weapon = PrecisionCannon; weapon <= SniperWeapon; weapon++)
             {
                 SpriteRenderer field = hoverFields[weapon];
                 bool visible = WeaponAvailableAt(weapon, Wave) && weapon != pendingUnlockedWeapon &&
                     !(IsDeploying(weapon) && IsWeaponReveal);
+                if (AutoGarden || (weapon == PrecisionCannon && crawlerTurn) || (weapon == MortarWeapon && starFrames != null)) visible = false;
                 field.enabled = visible;
                 SpriteRenderer emitter = hoverEmitters[weapon];
                 if (emitter != null)

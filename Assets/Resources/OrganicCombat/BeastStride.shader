@@ -12,9 +12,11 @@ Shader "Douyin/Beast Stride"
         _RearLeg ("Rear Foot XY and Hip XY", Vector) = (0.170,0.390,0.270,0.59)
         _Winged ("Use Wingbeat", Float) = 0
         _Biped ("Use Upright Stride", Float) = 0
-        _PaletteSource ("Source Colors", Vector) = (0,0,0,0)
-        _PaletteSourceExtra ("Teal, Plum, Cream", Vector) = (0,0,0,0)
-        _PaletteBands ("Shadow, Highlight and Strength", Vector) = (0,0,0,0)
+        _CreatureInk ("Creature Ink", Vector) = (0,0,0,0)
+        _CreatureBone ("Creature Bone", Vector) = (0,0,0,0)
+        _CreatureEye ("Creature Eye", Vector) = (0,0,0,0)
+        _CreatureCrest ("Creature Crest", Vector) = (0,0,0,0)
+        _CreatureMask ("Creature Mask", Vector) = (0,0,0,0)
         _PaletteDark ("Dark", Vector) = (0,0,0,1)
         _PaletteMiddle ("Middle", Vector) = (0,0,0,1)
         _PaletteLight ("Light", Vector) = (0,0,0,1)
@@ -76,7 +78,7 @@ Shader "Douyin/Beast Stride"
                         (front - rear) * stride * 0.037);
                 }
                 fixed4 color = tex2D(_BeastTex, uv);
-                color.rgb = ApplyBattlePalette(color.rgb);
+                color.rgb = ApplyBattlePalette(color.rgb, input.texcoord);
                 if (_Winged > 0.5)
                 {
                     half veins = saturate((color.g - color.r) * 2.5) * smoothstep(0.39, 0.67, color.g);

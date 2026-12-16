@@ -43,8 +43,6 @@ namespace Douyin.Prototype
                 PaintVehicleSprite(cannonView, PrecisionCannon);
                 PaintVehicleSprite(heavyTravelArt, PrecisionCannon);
                 PaintVehicleSprite(mortarCarriageArt, MortarWeapon);
-                PaintVehicleSprite(sniperDeck, SniperWeapon);
-                PaintVehicleSprite(sniperCarriage, SniperWeapon);
                 ApplyRingGlow(heavyTravelArt, "HeavyRingGlow", WeaponAccent[PrecisionCannon]);
                 ApplyRingGlow(mortarCarriageArt, "MortarRingGlow", WeaponAccent[MortarWeapon]);
                 mortarPaintProperties = new MaterialPropertyBlock();
@@ -57,6 +55,7 @@ namespace Douyin.Prototype
 
         private void UpdateMortarPaint()
         {
+            UpdateTurretTurnSound();
             UpdateMortarReloadSound();
             if (mortarPaintProperties == null)
                 return;
@@ -67,15 +66,40 @@ namespace Douyin.Prototype
             bool held = selectedWeapon == MortarWeapon && dragMortarAim && dragPointer != NoPointer;
             float readyFlash = held && mortarAimHeld >= MortarChargeTime
                 ? 1f - Mathf.Clamp01((mortarAimHeld - MortarChargeTime) / 0.18f) : 0f;
-            bool visible = charge > 0f || heat > 0f || held;
+            bool recoilVisible = mortarUsesVideoAim && mortarRecoilTime > 0;
+            bool visible = charge > 0f || heat > 0f || held || recoilVisible;
             if (!visible && !mortarWorkVisible)
                 return;
 
             mortarCarriageArt.GetPropertyBlock(mortarPaintProperties);
             mortarPaintProperties.SetVector(MortarWork, new Vector4(charge, heat, Time.unscaledTime,
                 held ? 1f + readyFlash : 0f));
+            mortarPaintProperties.SetVector("_MortarBarrelRecoil", MortarKickPose());
             mortarCarriageArt.SetPropertyBlock(mortarPaintProperties);
             mortarWorkVisible = visible;
+        }
+
+        private Vector4 MortarKickPose()
+        {
+            if (!mortarUsesVideoAim || mortarRecoilTime <= 0) return Vector4.zero;
+            if (starFrames == null)
+            {
+                float oldSide = MortarVideoMuzzleXs[Mathf.Clamp(mortarAimFrameIndex,0,MortarVideoMuzzleXs.Length-1)] - .5f;
+                float oldKick = Mathf.Max(0, mortarRecoil) / .36f;
+                return new Vector4(oldSide*.055f*oldKick,.038f*oldKick,0,0);
+            }
+
+            // The sleeve absorbs the impulse first. Two diminishing oscillations
+            // carry the painted bands past rest in both directions before settling.
+            float age = MortarRecoilDuration - mortarRecoilTime;
+            float t = Mathf.Max(0,age-.033f);
+            float envelope = Mathf.Exp(-13*t) * Mathf.SmoothStep(0,1,mortarRecoilTime/.045f);
+            float kick = age < .033f ? Mathf.SmoothStep(.32f,1,age/.033f)
+                                     : envelope * Mathf.Cos(54*t);
+            float shake = Mathf.Sin(96*age) * envelope;
+            Vector2 axis = StarTip(mortarAimFrameIndex) - new Vector2(.5f,.55f);
+            Vector2 offset = axis * (.225f*kick) + new Vector2(axis.y,-axis.x)*(.028f*shake);
+            return new Vector4(offset.x,offset.y,axis.x/axis.y,1);
         }
 
         private static void ApplyRingGlow(SpriteRenderer view, string maskName, Color light)

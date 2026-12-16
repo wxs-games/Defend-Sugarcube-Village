@@ -4,6 +4,7 @@ Shader "Douyin/Horde Motion"
     {
         [NoScaleOffset] _PoseTex ("Creature art", 2D) = "white" {}
         _PoseUv ("Texture region", Vector) = (1,1,0,0)
+        _FieldPose ("Articulated field poses", Float) = 0
         [PerRendererData] _GateChargeTex ("Gate charge armor", 2D) = "black" {}
         [PerRendererData] _GateChargeFit ("Gate charge rig and pulse", Vector) = (0,0,0,0)
         [PerRendererData] _ColossusSlamTex ("Colossus animation atlas", 2D) = "black" {}
@@ -23,9 +24,11 @@ Shader "Douyin/Horde Motion"
         _Upright ("Upright stride", Float) = 0
         _AttackKind ("Attack style", Float) = 0
         _BoneOgreRig ("Bone ogre rig", Float) = 0
-        _PaletteSource ("Source Colors", Vector) = (0,0,0,0)
-        _PaletteSourceExtra ("Teal, Plum, Cream", Vector) = (0,0,0,0)
-        _PaletteBands ("Shadow, Highlight and Strength", Vector) = (0,0,0,0)
+        _CreatureInk ("Creature Ink", Vector) = (0,0,0,0)
+        _CreatureBone ("Creature Bone", Vector) = (0,0,0,0)
+        _CreatureEye ("Creature Eye", Vector) = (0,0,0,0)
+        _CreatureCrest ("Creature Crest", Vector) = (0,0,0,0)
+        _CreatureMask ("Creature Mask", Vector) = (0,0,0,0)
         _PaletteDark ("Dark", Vector) = (0,0,0,1)
         _PaletteMiddle ("Middle", Vector) = (0,0,0,1)
         _PaletteLight ("Light", Vector) = (0,0,0,1)
@@ -54,6 +57,7 @@ Shader "Douyin/Horde Motion"
             CGPROGRAM
             #pragma target 3.0
             #pragma vertex PoseMonster
+            #pragma multi_compile_local _ BOAR_RIG
             #pragma fragment AnimateMonster
             #include "UnityCG.cginc"
             #include "../DefenseArena/BattlePalette.cginc"
@@ -64,6 +68,7 @@ Shader "Douyin/Horde Motion"
             sampler2D _ColossusSlamTex;
             sampler2D _ColossusPreviousTex;
             float4 _PoseUv;
+            float _FieldPose;
             float4 _ColossusSlamUv;
             float4 _ColossusSlamPose;
             float4 _ColossusPreviousUv;
@@ -90,16 +95,26 @@ Shader "Douyin/Horde Motion"
             float4 _Mouth;
             fixed4 _MouthInk;
 
+            #ifdef BOAR_RIG
+            float4 _BoarJoints[19];
+            #endif
+
             struct HordeVertex
             {
                 float4 position : POSITION;
                 float2 uv : TEXCOORD0;
+                #ifdef BOAR_RIG
+                float2 joint : TEXCOORD1;
+                #endif
             };
 
             struct HordePixel
             {
                 float4 position : SV_POSITION;
                 float2 uv : TEXCOORD0;
+                #ifdef BOAR_RIG
+                float3 boarSurface : TEXCOORD1;
+                #endif
             };
 
             float JointWeight(float2 uv, float4 joint, float radius)
@@ -180,7 +195,59 @@ Shader "Douyin/Horde Motion"
 
             HordePixel PoseMonster(HordeVertex vertex)
             {
+                #ifdef BOAR_RIG
+                float4 bone = _BoarJoints[(int)vertex.joint.x];
+                bool footprint = vertex.joint.x >= 15;
+                float opacity = footprint ? bone.z : 1;
+                if (footprint) bone.zw = float2(1,0);
+                float2 local = vertex.position.xy;
+                float2 p = bone.xy + float2(bone.z*local.x-bone.w*local.y, bone.w*local.x+bone.z*local.y);
+                float2 model = float2(p.x/613.,(364.-p.y)/680.);
+                float down = smoothstep(.04,.95,_Feedback.z);
+                model = float2(model.x-.26*down*model.y,model.y+.26*down*model.x-.21*down);
+                HordePixel boar;
+                boar.position = UnityObjectToClipPos(float4(model,0,1));
+                boar.uv = vertex.uv;
+                boar.boarSurface = float3(model+.5,opacity);
+                return boar;
+                #else
                 float2 uv = vertex.uv;
+                if (_FieldPose > .5)
+                {
+                    if (_FieldPose > 1.5)
+                    {
+                        // 2 beetle, 3 boar, 4 cat. Phase follows distance travelled.
+                        float cat = step(3.5,_FieldPose);
+                        float beetle = 1-step(2.5,_FieldPose);
+                        float turn = sin(_Motion.x)*_Motion.y;
+                        float lift = cos(_Motion.x)*_Motion.y;
+                        float side = smoothstep(.435,.565,uv.x)*2-1;
+                        float feet = (1-smoothstep(.14,.38,uv.y))*smoothstep(.08,.22,abs(uv.x-.5)+cat*.1);
+                        feet *= lerp(1., smoothstep(.29,.38,abs(uv.x-.5)),beetle);
+                        float leap = max(0.,-lift)*cat;
+                        float prep = smoothstep(0.,1.,_Motion.z)*(1-smoothstep(1.,2.,_Motion.z));
+                        float strike = smoothstep(1.,2.,_Motion.z)*(1-smoothstep(2.,3.,_Motion.z));
+                        float shoulders = smoothstep(.08,.52,uv.y);
+                        float tail = cat*smoothstep(.64,.93,uv.y);
+                        vertex.position.y += feet*(side*turn*(.064+.021*cat)+.045*max(0.,lift*side));
+                        vertex.position.x += feet*side*(.033*max(0.,lift*side)+.044*strike);
+                        vertex.position.y += shoulders*((abs(lift)-.4*_Motion.y)*.055-.093*prep);
+                        vertex.position.x += shoulders*turn*.036+tail*(turn*.125+strike*.09);
+                        vertex.position.y += leap*.09+prep*.050-strike*(.16-.045*shoulders);
+                        vertex.position.x *= 1+.10*prep-.056*strike;
+                    }
+                    // Preserve foot contact while the shoulders absorb a hit and spring back.
+                    float weight = smoothstep(.12,.76,uv.y);
+                    float recoil = _Feedback.x * (2.25*_Feedback.x-1.25);
+                    float fall = smoothstep(.03,.85,_Feedback.z);
+                    vertex.position.x *= 1 + .10*recoil + .09*fall;
+                    vertex.position.y -= weight * (.115*recoil + .34*fall);
+                    vertex.position.x += weight * _Reaction.x * (.14*recoil+.16*fall);
+                    HordePixel field;
+                    field.position = UnityObjectToClipPos(vertex.position);
+                    field.uv = uv;
+                    return field;
+                }
                 if (_ColossusSlamPose.w > 0)
                 {
                     HordePixel colossus;
@@ -330,6 +397,7 @@ Shader "Douyin/Horde Motion"
                 output.position = UnityObjectToClipPos(vertex.position);
                 output.uv = uv;
                 return output;
+                #endif
             }
 
             fixed3 FitGateCharge(fixed3 creature, float2 uv)
@@ -384,7 +452,13 @@ Shader "Douyin/Horde Motion"
                 }
                 else
                     color = tex2D(_PoseTex, input.uv * _PoseUv.xy + _PoseUv.zw);
-                color.rgb = ApplyBattlePalette(color.rgb);
+                #ifdef BOAR_RIG
+                // Feedback follows the assembled body rather than the atlas coordinates.
+                color.a *= input.boarSurface.z;
+                input.uv = input.boarSurface.xy;
+                surfaceUv = input.uv;
+                #endif
+                color.rgb = ApplyBattlePalette(color.rgb, input.uv);
                 if (_GateChargeFit.x > 0)
                     color.rgb = FitGateCharge(color.rgb, surfaceUv);
                 if (_Mouth.z > 0)
@@ -396,9 +470,18 @@ Shader "Douyin/Horde Motion"
                     color.rgb = lerp(color.rgb, _MouthInk.rgb, mouth);
                 }
                 color *= _HordeTint;
-                half flash = _Feedback.y * _Feedback.y;
-                half3 hitLight = lerp(half3(1, 0.85, 0.62), half3(0.70, 0.95, 1), _Reaction.z);
-                color.rgb = lerp(color.rgb, hitLight, flash * 0.65);
+                // The lit band travels across the struck face, leaving the ink shadows intact.
+                if (_Feedback.y > 0)
+                {
+                    float2 axis = _Reaction.xy;
+                    float2 uv = input.uv - .5;
+                    float forward = dot(uv,axis);
+                    float across = dot(uv,float2(-axis.y,axis.x));
+                    half band = 1-smoothstep(.035,.19,abs(forward+.34*_Feedback.y-.12+across*across*.67));
+                    half relief = smoothstep(.05,.58,max(color.r,max(color.g,color.b)));
+                    half3 light = lerp(half3(1,.66,.28),half3(.38,.88,1),_Reaction.z);
+                    color.rgb += light * (_Feedback.y * band * (.14+.66*relief));
+                }
                 if (_AttackKind > 5.5 && _AttackKind < 6.5 && _Motion.z > 0)
                 {
                     float chest = 1 - smoothstep(0.06, 0.20, distance(input.uv, float2(0.5, 0.62)));
@@ -419,11 +502,17 @@ Shader "Douyin/Horde Motion"
                         smoothstep(0.45, 0.65, input.uv.y);
                     color.rgb += half3(0.12, 0.066, 0.012) * cargo * (0.6 + 0.4 * sin(_Motion.x));
                 }
-                float fade = smoothstep(0.10, 0.99, _Feedback.z);
-                float2 cells = floor(input.uv * 27);
-                float grain = frac(dot(cells, float2(0.7548777, 0.5698403)));
-                float threshold = (1 - input.uv.y) * 0.42 + grain * 0.54;
-                color.a *= (1 - smoothstep(threshold, threshold + 0.085, fade)) * (1 - fade * fade);
+                if (_Feedback.z > 0)
+                {
+                    float fade = smoothstep(.08,1,_Feedback.z);
+                    float2 uv = input.uv-.5;
+                    float2 facets = floor(float2(uv.x+.65*uv.y,uv.y-.26*uv.x)*float2(14,10));
+                    float grain = frac(dot(facets,float2(.7548777,.5698403)) + .127*facets.x*facets.y);
+                    float edge = .44+dot(uv,_Reaction.xy)*.43+(grain-.5)*.32-fade;
+                    half facing = 1-smoothstep(.01,.064,abs(edge));
+                    color.rgb = lerp(color.rgb,lerp(half3(.99,.54,.21),half3(.52,.85,1),_Reaction.z),facing*.62);
+                    color.a *= smoothstep(-.032,.045,edge)*(1-fade*fade);
+                }
                 color.rgb *= color.a;
                 return color;
             }

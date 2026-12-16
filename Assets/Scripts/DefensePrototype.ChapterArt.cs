@@ -36,23 +36,54 @@ namespace Douyin.Prototype
         private static readonly Vector2 BattlefieldSize = new Vector2(
             2f * PortraitCameraSize * LayoutWidth / LayoutHeight, 2f * PortraitCameraSize) +
             Vector2.one * (2f * MaximumImpactCameraOffset + 0.02f);
-        private Texture2D preparationPortrait;
-        private Texture2D[] beaconLoopSheets;
         private Material interfacePalette;
-        private RenderTexture preparationPaletteView;
-        private RenderTexture beaconPaletteView;
-        private int paintedBeaconFrame = -1;
         private static readonly int InterfaceSourceRect = Shader.PropertyToID("_SourceRect");
-        private const int BeaconSheetColumns = 6;
-        private const int BeaconFramesPerSheet = 36;
-        private const int BeaconFrameWidth = 320;
-        private const int BeaconFrameHeight = 292;
-        private const int BeaconFramePadding = 2;
-        private const int BeaconFramesPerSecond = 12;
         [SerializeField] private SpriteRenderer blastWallFace;
         [SerializeField] private SpriteRenderer gunEmplacement;
-        private readonly SpriteRenderer[] runwayLights = new SpriteRenderer[8];
-        private Material battlefieldPalette;
+        private RegionMotion regionMotion;
+        private Material fieldGround, fieldProps;
+        private Sprite dayBarrier;
+        private Texture2D dayRoad;
+        private bool DayRoadActive => dayRoad && fieldGround && stageIndex / ChapterSize == 0;
+        private void FitDayBarrier()
+        {
+            if (!blastWallFace || !blastWallFace.sprite) return;
+            var sheet = Resources.Load<Texture2D>("DefenseArena/Daylight/Barrier");
+            if (!sheet) return;
+            var size = blastWallFace.sprite.bounds.size;
+            // Preserve the serialized wall's world bounds and breach animation anchors.
+            var crop = new Rect(0, sheet.height * 248f/724f, sheet.width, sheet.height * 214f/724f);
+            dayBarrier = Sprite.Create(sheet,crop,Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+            blastWallFace.sprite = dayBarrier;
+            var target = dayBarrier.bounds.size;
+            var wall = blastWallFace.transform;
+            wall.localScale = Vector3.Scale(wall.localScale,new Vector3(size.x/target.x,size.y/target.y,1));
+        }
+        private void BindFieldProps()
+        {
+            if (!fieldGround) return;
+            fieldProps = new Material(fieldGround);
+            fieldProps.EnableKeyword("FIELD_PROP");
+            if (nightView) nightView.sharedMaterial = fieldProps;
+            if (blastWallFace) blastWallFace.sharedMaterial = fieldProps;
+            if (wallBreachView) wallBreachView.sharedMaterial = fieldProps;
+            if (gatePanels != null)
+                foreach (var panel in gatePanels)
+                    if (panel) panel.sharedMaterial = fieldProps;
+        }
+        private static readonly Vector4[] FieldSkies =
+        {
+            new Vector4(.38f,.51f,.65f,1), new Vector4(.29f,.43f,.61f,1),
+            new Vector4(.54f,.72f,.77f,1), new Vector4(.76f,.43f,.32f,1),
+            new Vector4(.32f,.56f,.63f,1), new Vector4(.52f,.39f,.69f,1)
+        };
+        private static readonly Color32 FieldInk = new Color32(22,29,46,255);
+        private static readonly Color32 FieldSteel = new Color32(48,64,87,255);
+        private static readonly Color32 FieldGold = new Color32(239,184,107,255);
+        private static readonly Color32 FieldJade = new Color32(112,206,178,255);
+        private static readonly Color32 FieldMist = new Color32(170,192,211,255);
+        private static readonly Color32 FieldPaper = new Color32(237,231,212,255);
+        private static readonly string[] RegionNames = { "村口花园", "雨后窗台", "蓝莓冰盘", "饼干烤盘", "荷塘竹桥", "糖果盒" };
         private readonly Material[] enemyPalettes = new Material[(int)EnemyType.Stonekin + 1];
 
         private void PrepareBattlePalette()
@@ -60,14 +91,6 @@ namespace Douyin.Prototype
             Shader shader = Resources.Load<Shader>("DefenseArena/BattlePalette");
             if (shader == null || !shader.isSupported)
                 return;
-
-            if (battlefieldArt != null)
-            {
-                battlefieldPalette = new Material(shader) { name = "VIBE-20 battlefield" };
-                SetArtPalette(battlefieldPalette, new Vector4(1f, 0f, 0f, 0f), Vibe20.Ink, Vibe20.Steel,
-                    Vibe20.Slate, 0.37f, 0.65f);
-                battlefieldArt.sharedMaterial = battlefieldPalette;
-            }
 
             foreach (EnemyType type in new[] { EnemyType.Critter, EnemyType.EmberRunner, EnemyType.BoneOgre,
                          EnemyType.Boss, EnemyType.Colossus })
@@ -78,79 +101,21 @@ namespace Douyin.Prototype
             }
         }
 
-        private static void ApplyCreaturePalette(Material material, EnemyType type)
-        {
-            var red = new Vector4(0f, 1f, 0f, 0f);
-            var teal = new Vector4(1f, 0f, 0f, 0f);
-            var plum = new Vector4(0f, 1f, 0f, 0f);
-            switch (type)
-            {
-                case EnemyType.Critter:
-                    SetArtPalette(material, new Vector4(0f, 0f, 1f, 0f), Vibe20.Forest,
-                        Vibe20.Green, Vibe20.Lime, 0.49f, 0.70f);
-                    break;
-                case EnemyType.Grunt:
-                    SetArtPalette(material, red, Vibe20.Maroon, Vibe20.Rust, Vibe20.Orange, 0.38f, 0.65f);
-                    break;
-                case EnemyType.Runner:
-                    SetArtPalette(material, new Vector4(0f, 0f, 0f, 1f), Vibe20.Ink, Vibe20.Plum,
-                        Vibe20.Silver, 0.42f, 0.74f);
-                    break;
-                case EnemyType.Heavy:
-                    SetArtPalette(material, Vector4.zero, Vibe20.Rust, Vibe20.Sand,
-                        Vibe20.Ivory, 0.61f, 0.84f, new Vector4(0f, 0f, 1f, 0f));
-                    break;
-                case EnemyType.Stonekin:
-                    SetArtPalette(material, Vector4.zero, Vibe20.Ink, Vibe20.Steel, Vibe20.Silver, 0.33f, 0.58f, plum);
-                    break;
-                case EnemyType.Moonwing:
-                    SetArtPalette(material, Vector4.zero, Vibe20.Navy, Vibe20.Cyan, Vibe20.Mint, 0.40f, 0.75f, teal);
-                    break;
-                case EnemyType.EmberRunner:
-                    SetArtPalette(material, red, Vibe20.Maroon, Vibe20.Orange, Vibe20.Yellow, 0.53f, 0.85f);
-                    break;
-                case EnemyType.BoneOgre:
-                    SetArtPalette(material, Vector4.zero, Vibe20.Ink, Vibe20.Forest, Vibe20.Green, 0.33f, 0.57f, teal);
-                    break;
-                case EnemyType.Boss:
-                    SetArtPalette(material, Vector4.zero, Vibe20.Maroon, Vibe20.Rust, Vibe20.Coral, 0.33f, 0.57f, teal);
-                    break;
-                case EnemyType.Colossus:
-                    SetArtPalette(material, Vector4.zero, Vibe20.Ink, Vibe20.Plum, Vibe20.Coral, 0.32f, 0.76f, plum);
-                    break;
-                case EnemyType.BuildCarrier:
-                    SetArtPalette(material, Vector4.zero, Vibe20.Ink, Vibe20.Navy, Vibe20.Cyan, 0.30f, 0.54f, teal);
-                    break;
-            }
-        }
-
-        private static void SetArtPalette(Material material, Vector4 source, Color dark, Color middle, Color light,
-            float shadowEdge, float highlightEdge, Vector4 extraSource = default)
-        {
-            material.SetVector("_PaletteSource", source);
-            material.SetVector("_PaletteSourceExtra", extraSource);
-            material.SetVector("_PaletteBands", new Vector4(shadowEdge, highlightEdge, 1f, 0f));
-            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
-            material.SetVector("_PaletteDark", linear ? dark.linear : dark);
-            material.SetVector("_PaletteMiddle", linear ? middle.linear : middle);
-            material.SetVector("_PaletteLight", linear ? light.linear : light);
-        }
-
         private void PrepareChapterGrounds()
         {
             if (battlefieldArt != null && battlefieldArt.sprite != null)
             {
                 FitBattlefieldArt();
-                for (int i = 0; i < runwayLights.Length; i++)
+                gardenMaterial = battlefieldArt.sharedMaterial;
+                regionMotion = new RegionMotion(battlefieldArt);
+                var groundShader = Resources.Load<Shader>("DefenseArena/FrontierGround");
+                if (groundShader && groundShader.isSupported)
                 {
-                    var light = new GameObject("Runway edge light").AddComponent<SpriteRenderer>();
-                    light.transform.SetParent(battlefieldArt.transform, false);
-                    light.sprite = square;
-                    light.sortingLayerID = battlefieldArt.sortingLayerID;
-                    light.sortingOrder = battlefieldArt.sortingOrder + 1;
-                    runwayLights[i] = light;
+                    fieldGround = new Material(groundShader);
+                    battlefieldArt.sharedMaterial = fieldGround;
+                    dayRoad = Resources.Load<Texture2D>("DefenseArena/Daylight/Road");
+                    if (dayRoad) fieldGround.SetTexture("_DayRoad",dayRoad);
                 }
-                UpdateRunwayLights();
             }
         }
 
@@ -165,6 +130,7 @@ namespace Douyin.Prototype
                     new Vector2(5.65f, 0.32f * FormationArtScale), new Color(0.03f, 0.07f, 0.17f, 0.45f), 1);
             }
 
+            FitDayBarrier();
             Sprite platform = gunEmplacement == null ? Resources.Load<Sprite>("DefenseArena/GunEmplacement") : null;
             if (platform != null)
             {
@@ -176,43 +142,26 @@ namespace Douyin.Prototype
             }
         }
 
-        private void UpdateRunwayLights()
-        {
-            if (runwayLights[0] == null || battlefieldArt.sprite == null)
-                return;
-
-            Bounds ground = battlefieldArt.sprite.bounds;
-            Vector2 lightSpriteSize = square.bounds.size;
-            float time = Time.time;
-            for (int i = 0; i < runwayLights.Length; i++)
-            {
-                int side = i / 4;
-                int lamp = i % 4;
-                float phase = Mathf.Repeat(time / 2.8f + side * 0.5f - lamp * 0.17f, 1f);
-                float brightness = Mathf.Clamp01(1f - Mathf.Abs(phase - 0.25f) * 4f);
-                float x = side == 0 ? 0.032f : 0.968f;
-                float y = 0.20f + lamp * 0.20f;
-                SpriteRenderer light = runwayLights[i];
-                light.transform.localPosition = new Vector3(
-                    Mathf.Lerp(ground.min.x, ground.max.x, x), Mathf.Lerp(ground.min.y, ground.max.y, y), 0f);
-                light.transform.localScale = new Vector3(
-                    ground.size.x * 0.012f / lightSpriteSize.x, ground.size.y * 0.012f / lightSpriteSize.y, 1f);
-                light.color = new Color(1f, 0.68f + brightness * 0.27f, 0.23f + brightness * 0.36f,
-                    0.18f + brightness * 0.77f);
-            }
-        }
-
         private void SelectChapterGround()
         {
-            if (battlefieldArt == null || chapterGrounds == null)
+            if (battlefieldArt == null)
                 return;
 
             int chapter = stageIndex / ChapterSize;
-            if (chapter >= chapterGrounds.Length || chapterGrounds[chapter] == null)
+            Shader.SetGlobalVector("_FrontierSky", FieldSkies[Mathf.Clamp(chapter,0,FieldSkies.Length-1)]);
+            if (!GardenField && (chapterGrounds == null || chapter >= chapterGrounds.Length || chapterGrounds[chapter] == null))
                 return;
 
-            Sprite ground = chapterGrounds[chapter];
+            if (fieldGround) fieldGround.SetFloat("_Daylight",DayRoadActive ? 1f : 0f);
+            SetGardenField();
+            Sprite ground = pathShown ? pathGround : chapterGrounds[chapter];
             battlefieldArt.sprite = ground;
+            // Edit-mode preview is torn down before Awake. Do not depend on
+            // the serialized startup list or editor visibility surviving reload.
+            battlefieldArt.enabled = true;
+            battlefieldArt.forceRenderingOff = false;
+            if(pathShown) SetGardenTerrain(chapter);
+            regionMotion?.SetRegion(chapter, ground.bounds, pathShown, recovery);
             FitBattlefieldArt();
         }
 
@@ -223,40 +172,10 @@ namespace Douyin.Prototype
                 BattlefieldSize.x / bounds.x, BattlefieldSize.y / bounds.y, battlefieldArt.transform.localScale.z);
         }
 
-        private void DrawPreparationBackground()
-        {
-            if (preparationPortrait == null || Event.current.type != EventType.Repaint)
-                return;
-
-            if (preparationPaletteView != null && !preparationPaletteView.IsCreated())
-                RecolorInterfaceArt(preparationPortrait, preparationPaletteView, new Rect(0f, 0f, 1f, 1f));
-            GUI.DrawTexture(new Rect(0f, 0f, LayoutWidth, LayoutHeight),
-                preparationPaletteView != null ? (Texture)preparationPaletteView : preparationPortrait);
-            if (beaconLoopSheets == null || beaconLoopSheets.Length == 0)
-                return;
-
-            int frameCount = beaconLoopSheets.Length * BeaconFramesPerSheet;
-            int frame = (int)(Time.unscaledTimeAsDouble * BeaconFramesPerSecond % frameCount);
-            Texture2D sheet = beaconLoopSheets[frame / BeaconFramesPerSheet];
-            Rect area = new Rect(LayoutWidth - BeaconFrameWidth, 0f, BeaconFrameWidth, BeaconFrameHeight);
-            Rect uv = BeaconFrameUv(frame % BeaconFramesPerSheet, sheet);
-            if (beaconPaletteView == null)
-            {
-                GUI.DrawTextureWithTexCoords(area, sheet, uv);
-                return;
-            }
-            if (paintedBeaconFrame != frame || !beaconPaletteView.IsCreated())
-            {
-                RecolorInterfaceArt(sheet, beaconPaletteView, uv);
-                paintedBeaconFrame = frame;
-            }
-            GUI.DrawTexture(area, beaconPaletteView);
-        }
-
         private void PrepareInterfacePalette()
         {
             Shader shader = Resources.Load<Shader>("DefenseUI/InterfacePalette");
-            if (preparationPortrait == null || shader == null || !shader.isSupported)
+            if (shader == null || !shader.isSupported)
                 return;
 
             interfacePalette = new Material(shader) { name = "VIBE-20 interface art" };
@@ -271,11 +190,6 @@ namespace Douyin.Prototype
             for (int i = 0; i < swatches.Length; i++)
                 swatches[i] = linear ? colors[i].linear : colors[i];
             interfacePalette.SetVectorArray("_Swatches", swatches);
-
-            preparationPaletteView = new RenderTexture((int)LayoutWidth, (int)LayoutHeight, 0, RenderTextureFormat.ARGB32);
-            RecolorInterfaceArt(preparationPortrait, preparationPaletteView, new Rect(0f, 0f, 1f, 1f));
-            if (beaconLoopSheets.Length > 0)
-                beaconPaletteView = new RenderTexture(BeaconFrameWidth, BeaconFrameHeight, 0, RenderTextureFormat.ARGB32);
         }
 
         private void RecolorInterfaceArt(Texture source, RenderTexture destination, Rect uv)
@@ -298,19 +212,9 @@ namespace Douyin.Prototype
         private void ReleaseInterfacePalette()
         {
             Destroy(interfacePalette);
-            Destroy(preparationPaletteView);
-            Destroy(beaconPaletteView);
             if (upgradePaletteViews != null)
                 foreach (RenderTexture view in upgradePaletteViews)
                     Destroy(view);
-        }
-
-        private static Rect BeaconFrameUv(int frame, Texture2D sheet)
-        {
-            int x = frame % BeaconSheetColumns * (BeaconFrameWidth + 2 * BeaconFramePadding) + BeaconFramePadding;
-            int y = frame / BeaconSheetColumns * (BeaconFrameHeight + 2 * BeaconFramePadding) + BeaconFramePadding;
-            return new Rect((float)x / sheet.width, 1f - (float)(y + BeaconFrameHeight) / sheet.height,
-                (float)BeaconFrameWidth / sheet.width, (float)BeaconFrameHeight / sheet.height);
         }
     }
 }

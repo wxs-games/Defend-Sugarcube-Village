@@ -9,6 +9,7 @@ Shader "Douyin/Mortar Feedback"
         [PerRendererData] _AlphaTex ("External Alpha", 2D) = "white" {}
         [PerRendererData] _EnableExternalAlpha ("External Alpha Enabled", Float) = 0
         [PerRendererData] _MortarWork ("Charge, reload, time, held", Vector) = (0,0,0,0)
+        [PerRendererData] _MortarBarrelRecoil ("Barrel recoil", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -24,10 +25,27 @@ Shader "Douyin/Mortar Feedback"
             #pragma multi_compile_instancing
             #pragma multi_compile _ ETC1_EXTERNAL_ALPHA
             #include "UnitySprites.cginc"
+            #include "FrontierField.cginc"
             float4 _MortarWork;
+            float4 _MortarBarrelRecoil;
             fixed4 FeedbackFrag(v2f input) : SV_Target
             {
-                fixed4 c = SampleSpriteTexture(input.texcoord) * input.color;
+                // Move only the upper barrel region toward its mounting point.
+                // The smooth transition keeps the lower armored base stationary.
+                float upperBarrel = smoothstep(0.48, 0.68, input.texcoord.y);
+                if (_MortarBarrelRecoil.w > .5)
+                {
+                    // Follow the aimed tube, keeping both side fairings stationary.
+                    float2 q = input.texcoord - float2(.5,.55);
+                    float slope = _MortarBarrelRecoil.z;
+                    float dist = abs(q.x - slope*q.y);
+                    float axial = (q.y + slope*q.x) / (1+slope*slope);
+                    upperBarrel = smoothstep(.004,.127,axial) * (1-smoothstep(.105,.147,dist));
+                }
+                float2 recoilUv = input.texcoord + _MortarBarrelRecoil.xy * upperBarrel;
+                fixed4 c = SampleSpriteTexture(saturate(recoilUv));
+                c.rgb = FieldMetal(c.rgb,input.texcoord);
+                c *= input.color;
                 float held = saturate(_MortarWork.w);
                 float charge = _MortarWork.x;
                 float reload = step(0.001, _MortarWork.y) * held;

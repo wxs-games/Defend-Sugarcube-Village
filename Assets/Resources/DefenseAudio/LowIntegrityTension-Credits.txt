@@ -1,0 +1,1 @@
+Current version: original procedural garden score and sounds by Tools/garden_sound.py. Previous recording and attribution archived in Docs/MiniatureGarden/Sound/Previous/.

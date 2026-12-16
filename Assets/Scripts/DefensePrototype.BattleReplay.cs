@@ -10,7 +10,7 @@ namespace Douyin.Prototype
 {
     public sealed partial class DefensePrototype
     {
-        private const string ReplayMenu = "Tools/边界防线/操作回放/";
+        private const string ReplayMenu = "Tools/守住方糖村/操作回放/";
         private const int TraceStage = 2;
         private static string BattleTracePath => Path.GetFullPath(Path.Combine(Application.dataPath, "../Library/stage-3-input-trace.json"));
 

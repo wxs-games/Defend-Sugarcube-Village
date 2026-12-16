@@ -11,7 +11,6 @@ namespace Douyin.Prototype
         private const float CannonMainDirectDamageMultiplier = 1.80f;
         private float StraightShellSpeed => ShellSpeed *
             (1f + 0.16f * Mathf.Min(UpgradeRank(Upgrade.MuzzleVelocity, PrecisionCannon), 5));
-        private bool OpeningWeaponRoles => stageIndex == 0 && Wave >= 2;
 
         private static Vector2 GroundWeaponAimPoint(Enemy enemy) =>
             EnemyAimPoint(enemy) - Vector2.up * (enemy.Type == EnemyType.Colossus ? enemy.Size * 0.30f : 0f);
@@ -90,7 +89,7 @@ namespace Douyin.Prototype
         }
 
         private void LaunchStraightShell(float damage, float lateralOffset, bool primary, Vector2 direction, float ammoPackBonus,
-            bool precision = false)
+            bool precision = false, float damageScale = 1f)
         {
             ShellArt upgraded = UpgradedShell;
             Sprite art = (UsesStandardShell ? standardShellSprite : upgraded?.Body) ?? shellSprite;
@@ -98,7 +97,7 @@ namespace Douyin.Prototype
             Vector2 origin = ShotOrigin + right * lateralOffset + direction * (ShellMuzzleOffset * HeavyCannonArtScale);
             float size = primary ? 0.68f + Mathf.Min(UpgradeRank(Upgrade.Power, PrecisionCannon), 3) * 0.04f : 0.51f;
             SpawnProjectile(art, origin, size, damage, false, Vector2.zero,
-                WeaponDamageScale(PrecisionCannon), direction, ammoPackBonus, precision: precision);
+                WeaponDamageScale(PrecisionCannon) * damageScale, direction, ammoPackBonus, precision: precision);
             if (primary)
                 PlayBattleSound(UsesStandardShell ? standardShellFlight : upgraded?.Flight,
                     ref nextShellFlightSound, 0.24f, WeaponSoundVolume(PrecisionCannon, 0.23f));
@@ -185,10 +184,11 @@ namespace Douyin.Prototype
                     int fastEnemySixths = mainCannon ? 3 : 2;
                     float damage = IsFastEnemy(target.Type)
                         ? FastEnemyDamage(target, fastEnemySixths) + shell.AmmoPackBonus : shell.Damage;
-                    if (IsLargeEnemy(target.Type))
+                    bool largeTarget = IsLargeEnemy(target.Type);
+                    if (largeTarget)
                     {
                         bool boss = target.Type == EnemyType.Colossus || target.Type == EnemyType.Boss;
-                        float bossScale = IsSecondStage && mainCannon ? 0.46f : 0.28f;
+                        float bossScale = mainCannon ? 0.46f : 0.28f;
                         damage *= boss ? bossScale : 0.68f;
                     }
                     float directDamageScale = shell.DamageScale * (mainCannon ? CannonMainDirectDamageMultiplier : 1f);
@@ -199,7 +199,10 @@ namespace Douyin.Prototype
                             guardBreakDamage = target.MaxHealth * BossGuardBreakDamageFraction;
                         directDamageScale *= 2.25f;
                     }
-                    Hit(target, damage * directDamageScale + guardBreakDamage, shell.Direction);
+                    float directDamage = CannonDirectHitDamage(damage * directDamageScale, largeTarget) + guardBreakDamage;
+                    // Both Boss and Colossus can be the stage boss; splash and support stay unchanged.
+                    bool guaranteedDefeat = mainCannon && target.Type != EnemyType.Boss && target.Type != EnemyType.Colossus;
+                    Hit(target, directDamage, shell.Direction, guaranteedDefeat);
                     if (target.Type != EnemyType.BuildCarrier)
                         ApplyCannonAftershock(target, shell.Damage, shell.DamageScale);
                     ReleaseProjectile(i);
@@ -217,6 +220,9 @@ namespace Douyin.Prototype
 
             RemoveDefeatedEnemies();
         }
+
+        private float CannonDirectHitDamage(float damage, bool largeTarget) =>
+            damage * (largeTarget && HeavyBreechEquipped ? HeavyBreechLargeHitScale : 1f);
 
         private void ApplyCannonAftershock(Enemy target, float shellDamage, float damageScale)
         {
@@ -239,7 +245,9 @@ namespace Douyin.Prototype
                 hit = true;
             }
 
-            if (hit)
+            if (hit && !ContactAt(point, Vector2.up, radius, ContactKind.Splash,
+                UpgradeRank(Upgrade.Chill, PrecisionCannon)>0 ? new Color32(157,222,255,255) : Amber,
+                (areaBurstEffect?.Length ?? 0) / 32f))
                 PlayBattleEffect(areaBurstEffect, point, radius * 2f, 32f, waitForWaveEnd: true);
         }
 
@@ -326,6 +334,7 @@ namespace Douyin.Prototype
 
         private void ClearProjectiles()
         {
+            twinShotDelay = 0f;
             for (int i = projectiles.Count - 1; i >= 0; i--)
                 ReleaseProjectile(i);
         }

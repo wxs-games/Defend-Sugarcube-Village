@@ -24,7 +24,66 @@ namespace Douyin.Prototype
         private int douyinAdRequest;
 #endif
 
-        private bool UseLiveAds => useDouyinRewardedAds && !Application.isEditor;
+        private bool UseLiveAds
+        {
+            get
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                return useDouyinRewardedAds && !string.IsNullOrWhiteSpace(douyinRewardedAdUnitId);
+#else
+                return false;
+#endif
+            }
+        }
+
+#if UNITY_EDITOR
+        [Tooltip("Preview rewarded offers with the local demo in the editor only.")]
+        [SerializeField] private bool previewRewardedAds = true;
+        private bool AdsAvailable => previewRewardedAds;
+#else
+        private bool AdsAvailable => UseLiveAds;
+#endif
+        private bool DroneBonusReady => state == RunState.Ready && Depot.droneOpened && !Depot.droneBonus;
+        private bool OfflineBonusReady => state == RunState.Ready && Depot.bonusCargo>0 && !Depot.bonusUsed;
+        private string adDay;
+        private int promisedCargo;
+        [SerializeField] private bool reportRewardEvents;
+        private enum AdStep { Offer, Request, Loaded, Cancel, Fail, Complete, Reward, Expired }
+        private int visibleOffers;
+        private int offeredThisFrame;
+        private void Offer(RewardAd slot)
+        {
+            if (Event.current.type != EventType.Repaint || !GUI.enabled || !AdsAvailable) return;
+            int bit = 1 << (int)slot;
+            if ((visibleOffers & bit)==0) TrackAd(slot,AdStep.Offer);
+            offeredThisFrame |= bit;
+        }
+
+        private void TrackAd(RewardAd slot, AdStep step)
+        {
+            if (slot == RewardAd.None) return;
+#if UNITY_EDITOR
+            Debug.Log($"[IAA demo] {slot} {step}");
+#elif UNITY_WEBGL
+            if (!UseLiveAds) return;
+            string key = "IAA." + slot + "." + step;
+            PlayerPrefs.SetInt(key,PlayerPrefs.GetInt(key,0)+1);
+            if (step == AdStep.Cancel || step == AdStep.Fail || step == AdStep.Reward || step == AdStep.Expired)
+                PlayerPrefs.Save();
+            if (reportRewardEvents)
+            {
+                try
+                {
+                    TT.ReportAnalytics("supply_video",new System.Collections.Generic.Dictionary<string,string>
+                    {
+                        { "placement", slot.ToString() }, { "step", step.ToString() },
+                        { "stage", (stageIndex+1).ToString() }
+                    });
+                }
+                catch (System.Exception error) { Debug.LogWarning(error.Message); }
+            }
+#endif
+        }
 
         private void StartDouyinAd()
         {
@@ -92,7 +151,8 @@ namespace Douyin.Prototype
                         return;
 
                     showRequested = true;
-                    douyinAdLoadTimeLeft = 0f;
+                    TrackAd(rewardAd,AdStep.Loaded);
+                    douyinAdLoadTimeLeft = 120f;
                     douyinAdShowing = true;
                     try
                     {
@@ -110,7 +170,7 @@ namespace Douyin.Prototype
                 };
                 ad.OnClose += (ended, count) =>
                 {
-                    if (request != douyinAdRequest)
+                    if (request != douyinAdRequest || !showRequested)
                         return;
 
                     FinishDouyinAd(ended);
@@ -137,6 +197,8 @@ namespace Douyin.Prototype
         private void FailDouyinAd(string detail)
         {
             Debug.LogWarning($"Douyin rewarded video: {detail}", this);
+            if (rewardAd == RewardAd.None) return;
+            TrackAd(rewardAd,AdStep.Fail);
             failedDouyinAd = rewardAd;
             CancelDouyinAd();
         }
@@ -156,12 +218,11 @@ namespace Douyin.Prototype
 
         private void FinishDouyinAd(bool fullyWatched)
         {
+            ReleaseDouyinAd();
             if (fullyWatched)
                 GrantAdReward();
             else
                 CancelAd();
-
-            ReleaseDouyinAd();
         }
 
         private void CancelDouyinAd()

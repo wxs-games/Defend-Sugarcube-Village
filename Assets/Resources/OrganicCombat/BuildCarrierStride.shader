@@ -8,9 +8,11 @@ Shader "Douyin/Build Carrier Stride"
         [HideInInspector] _RendererColor ("Renderer Color", Color) = (1,1,1,1)
         [HideInInspector] _Flip ("Flip", Vector) = (1,1,1,1)
         [PerRendererData] _StridePhase ("Stride Phase", Float) = 0
-        _PaletteSource ("Source Colors", Vector) = (0,0,0,0)
-        _PaletteSourceExtra ("Teal, Plum, Cream", Vector) = (0,0,0,0)
-        _PaletteBands ("Shadow, Highlight and Strength", Vector) = (0,0,0,0)
+        _CreatureInk ("Creature Ink", Vector) = (0,0,0,0)
+        _CreatureBone ("Creature Bone", Vector) = (0,0,0,0)
+        _CreatureEye ("Creature Eye", Vector) = (0,0,0,0)
+        _CreatureCrest ("Creature Crest", Vector) = (0,0,0,0)
+        _CreatureMask ("Creature Mask", Vector) = (0,0,0,0)
         _PaletteDark ("Dark", Vector) = (0,0,0,1)
         _PaletteMiddle ("Middle", Vector) = (0,0,0,1)
         _PaletteLight ("Light", Vector) = (0,0,0,1)
@@ -70,7 +72,7 @@ Shader "Douyin/Build Carrier Stride"
                 float cargo = (1 - smoothstep(0.11, 0.17, abs(uv.x - 0.5))) *
                     smoothstep(0.47, 0.53, uv.y) * (1 - smoothstep(0.85, 0.89, uv.y));
                 float gold = saturate((color.r - color.b) * 2) * saturate((color.g - color.b) * 2);
-                color.rgb = ApplyBattlePalette(color.rgb);
+                color.rgb = ApplyBattlePalette(color.rgb, input.texcoord);
                 color.rgb += float3(0.14, 0.065, 0.008) * gold * cargo * (0.5 + 0.5 * swing);
                 color *= input.color;
                 color.rgb *= color.a;

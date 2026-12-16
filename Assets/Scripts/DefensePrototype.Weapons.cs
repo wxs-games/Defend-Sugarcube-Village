@@ -8,11 +8,11 @@ namespace Douyin.Prototype
         private const int MousePointer = -1;
         private const float WeaponLimit = 2.22f;
         private const float HeavyCannonArtScale = 0.85f * FormationArtScale;
-        private const float SupportY = -5.24f;
+        private const float SupportY = -5f;
         private const float SupportX = 1.44f;
         private const float MortarRadius = 1.72f;
         private const float ManualMortarRadiusScale = 0.85f;
-        private const float ManualMortarIntervalMultiplier = 2.50f;
+        private const float ManualMortarBaseInterval = 1.05f;
         private const float ManualMortarDamageScale = 0.85f;
         private const float QuickMortarDamageScale = 0.24f;
         private const float QuickMortarFastEnemyDamageScale = 0.75f;
@@ -49,7 +49,6 @@ namespace Douyin.Prototype
         private bool CannonPrecisionReady => selectedWeapon == PrecisionCannon &&
             cannonTechniqueTravel >= CannonTechniqueTravel &&
             cannonSteadyTime >= CannonSteadyStart && cannonSteadyTime <= CannonSteadyEnd;
-        private Vector2 sniperPointerStart;
         private float dragWeaponX;
         private float mortarDelay;
         private float mortarReloadDuration;
@@ -62,7 +61,10 @@ namespace Douyin.Prototype
         private AudioClip hoverTravelClip;
         [SerializeField] private SpriteRenderer mortarCarriageArt;
         private Sprite[] mortarAimFrames;
+        private bool mortarUsesVideoAim;
         private int mortarAimFrameIndex = 7;
+        private static readonly float[] MortarVideoMuzzleXs =
+            { .744f, .738f, .719f, .689f, .670f, .641f, .584f, .498f, .486f, .457f, .430f, .367f, .342f, .275f, .254f };
         [SerializeField] private SpriteRenderer heavyTravelArt;
         [SerializeField] private GameObject editorSupportPreview;
         private float mortarRecoil;
@@ -71,7 +73,7 @@ namespace Douyin.Prototype
         private float nextTravelSound;
         private float nextMortarReloadCue;
         private const float WeaponDeploymentTime = 0.84f;
-        private const float WeaponRevealTime = 1.9f;
+        private float WeaponRevealTime = 2.6f;
         private int deployingWeapon = -1;
         private float weaponDeploymentAge;
         private float weaponRevealAge;
@@ -123,7 +125,12 @@ namespace Douyin.Prototype
             PrepareHoverFields();
             PrepareVehiclePaint();
             PrepareCannonAimFrames();
-            mortarAimFrames = Resources.LoadAll<Sprite>("DefenseArena/MortarAim");
+            PrepareStarCrawler();
+            if (starFrames == null)
+                mortarAimFrames = Resources.LoadAll<Sprite>("DefenseArena/MortarVideoAim");
+            mortarUsesVideoAim = mortarAimFrames.Length == 15;
+            if (!mortarUsesVideoAim)
+                mortarAimFrames = Resources.LoadAll<Sprite>("DefenseArena/MortarAim");
             System.Array.Sort(mortarAimFrames, (left, right) => string.CompareOrdinal(left.name, right.name));
             if (mortarAimFrames.Length > 0)
             {
@@ -133,44 +140,8 @@ namespace Douyin.Prototype
                     ? mortarFeedback : Shader.Find("Sprites/Default"));
                 mortarCarriageArt.SetPropertyBlock(null);
                 mortarCarriageArt.transform.localScale = new Vector3(
-                    1.9375f / mortarCarriageArt.sprite.bounds.size.x,
+                    1.9375f * (starFrames != null ? StarWidth : 1f) / mortarCarriageArt.sprite.bounds.size.x,
                     1.875f / mortarCarriageArt.sprite.bounds.size.y, 1f) * FormationArtScale;
-            }
-            PrepareFormationMarkers();
-        }
-
-        private void PrepareFormationMarkers()
-        {
-            Color rail = new Color32(91, 151, 193, 100);
-            Sprite platform = Resources.Load<Sprite>("DefenseArena/GunEmplacement");
-            PrepareSupportLiftMaterial(platform);
-            float trackY = DefaultShotOrigin.y - 0.56f;
-            Shape("Player rail", square, new Vector2(0f, trackY), new Vector2(4.65f, 0.05f), rail, 3);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Shape("Player rail stop", square, new Vector2(side * 2.32f, trackY), new Vector2(0.10f, 0.14f), rail, 3);
-                if (platform == null)
-                    continue;
-
-                Vector2 center = new Vector2(side * SupportX, SupportY - 0.38f);
-                int slot = side < 0 ? 0 : 1;
-                supportShadows[slot] = Shape("Fixed support shadow", circle, center + Vector2.down * 0.18f,
-                    new Vector2(1.68f, 0.65f), new Color32(14, 24, 45, 0), 1);
-                if (supportLiftMaterial != null)
-                {
-                    SpriteRenderer socket = Shape("Fixed support floor socket", square, center + Vector2.down * SupportLiftHeight,
-                        new Vector2(1.58f, 0.45f), Color.white, 2);
-                    supportSockets[slot] = socket;
-                    socket.sharedMaterial = supportLiftMaterial;
-                    socket.GetPropertyBlock(supportLiftProperties);
-                    supportLiftProperties.SetFloat("_GroundSocket", 1f);
-                    socket.SetPropertyBlock(supportLiftProperties);
-                }
-                supportPlatforms[slot] = Shape("Fixed support base", platform, center,
-                    new Vector2(1.64f / platform.bounds.size.x, SupportPlatformSpriteHeight / platform.bounds.size.y),
-                    Color.white, 3);
-                if (supportLiftMaterial != null)
-                    supportPlatforms[slot].sharedMaterial = supportLiftMaterial;
             }
         }
 
@@ -249,22 +220,30 @@ namespace Douyin.Prototype
             ResetHoverFields();
         }
 
-        private int WeaponUnlockWave(int weapon)
+        private static readonly int[] UnitClearRequirements = {0,3,7};
+        // Arc, frost, gravity, orbit and swarm follow the append-only Upgrade IDs.
+        private static readonly int[] SkillClearRequirements = {0,1,4,6,2};
+        private bool UnitOwned(int id) => id>=0 && id<UnitClearRequirements.Length &&
+            (progress?.clearedStages ?? 0)>=UnitClearRequirements[id];
+        private int TeamSize => UnitOwned(SniperWeapon)?3:UnitOwned(MortarWeapon)?2:1;
+        private int UnlockedSkills
         {
-            if (weapon == openingWeapon)
-                return 1;
-            return weapon == firstSupportWeapon ? 2 : 4;
+            get
+            {
+                int count=0;
+                foreach(int required in SkillClearRequirements) if(progress.clearedStages>=required)count++;
+                return count;
+            }
         }
-
-        private bool WeaponAvailableAt(int weapon, int atWave)
-        {
-            return stageIndex > 0 || atWave >= WeaponUnlockWave(weapon);
-        }
+        private bool SupportOwned(Upgrade card) => (progress?.clearedStages ?? 0)>=SkillClearRequirements[(int)card-(int)Upgrade.ArcRelay];
+        private string UnitLock(int id) => $"通关第 {UnitClearRequirements[id]} 关";
+        private bool WeaponAvailableAt(int weapon, int atWave) =>
+            WeaponTrialActive ? weapon==requestedWeapon : AutoGarden || stageIndex==0 ? weapon==PrecisionCannon : UnitOwned(weapon);
 
         private int OpeningSupportOption(int index) => index >= openingWeapon ? index + 1 : index;
 
         private bool CanQueueControlWeapon(int weapon) => Wave < CurrentStage.Waves &&
-            (WeaponAvailableAt(weapon, Wave) || (firstSupportWeapon >= 0 && WeaponAvailableAt(weapon, Wave + 1)));
+            WeaponAvailableAt(weapon, Wave);
 
         private void SelectControlWeapon(int weapon)
         {
@@ -272,9 +251,8 @@ namespace Douyin.Prototype
                 return;
             if (state == RunState.Ready)
             {
-                requestedWeapon = weapon;
-                if (stageIndex == 0)
-                    openingWeapon = weapon;
+                if (!WeaponTrialActive && !UnitOwned(weapon)) return;
+                requestedWeapon = openingWeapon = weapon;
                 return;
             }
 
@@ -314,7 +292,7 @@ namespace Douyin.Prototype
             bool controlled = weapon == selectedWeapon;
             int slot = weapon == supportWeapons[0] ? 0 : 1;
             x = controlled ? (weapon == PrecisionCannon ? Mathf.Clamp(x, -WeaponLimit, WeaponLimit) : 0f) : SupportDockX(slot);
-            float y = controlled ? DefaultShotOrigin.y : SupportWeaponY(slot);
+            float y = controlled ? DefaultShotOrigin.y : SupportY;
             PlaceWeaponAt(weapon, x, y);
         }
 
@@ -372,13 +350,17 @@ namespace Douyin.Prototype
 #endif
             ApplyHorizontalWeaponInput(horizontal, delta);
 
+            bool cannonFirePressed = false;
+            bool cannonReloadPressed = ManualCannonActive && Input.GetKeyDown(KeyCode.R);
             if (Input.touchCount > 0)
             {
+                if (ManualCannonActive)
+                    cannonTrialSawTouch = true;
                 for (int i = 0; i < Input.touchCount; i++)
                 {
                     Touch touch = Input.GetTouch(i);
-                    if (touch.phase == TouchPhase.Began && dragPointer == NoPointer)
-                        BeginWeaponDrag(touch.fingerId, touch.position);
+                    if (touch.phase == TouchPhase.Began)
+                        BeginWeaponPointer(touch.fingerId, touch.position, true, ref cannonFirePressed, ref cannonReloadPressed);
                     else if (dragPointer == touch.fingerId)
                     {
                         if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
@@ -389,7 +371,8 @@ namespace Douyin.Prototype
                 }
             }
             else if (Input.GetMouseButtonDown(0))
-                BeginWeaponDrag(MousePointer, Input.mousePosition);
+                BeginWeaponPointer(MousePointer, Input.mousePosition, ManualCannonActive && CannonTrialShowFireButton,
+                    ref cannonFirePressed, ref cannonReloadPressed);
             else if (dragPointer == MousePointer)
             {
                 if (Input.GetMouseButton(0))
@@ -407,6 +390,41 @@ namespace Douyin.Prototype
             }
 
             AdvanceWeaponGesture(before, delta);
+            if (ManualCannonActive)
+            {
+                // Resolve once per frame: a valid reload takes precedence over simultaneous fire.
+                bool fireRequested = cannonFirePressed || (Input.touchCount == 0 &&
+                    (Input.GetKeyDown(KeyCode.Mouse3) || Input.GetKeyDown(KeyCode.Mouse4)));
+                bool reloadAccepted = cannonReloadPressed && TryReloadCannonTrial();
+                bool fireAccepted = !reloadAccepted && fireRequested && TryFireCannonTrial();
+#if UNITY_EDITOR
+                if (cannonHumanStep != null)
+                {
+                    cannonHumanStep.horizontal = horizontal;
+                    cannonHumanStep.fireRequested = fireRequested;
+                    cannonHumanStep.reloadRequested = cannonReloadPressed;
+                    cannonHumanStep.fireAccepted = fireAccepted;
+                    cannonHumanStep.reloadAccepted = reloadAccepted;
+                }
+#endif
+            }
+        }
+
+        private void BeginWeaponPointer(int pointer, Vector2 position, bool allowFireButton,
+            ref bool firePressed, ref bool reloadPressed)
+        {
+            if (ManualCannonActive)
+            {
+                CannonTrialPointerAction action = CannonTrialControlAt(position, allowFireButton);
+                if (action != CannonTrialPointerAction.None)
+                {
+                    firePressed |= action == CannonTrialPointerAction.Fire;
+                    reloadPressed |= action == CannonTrialPointerAction.Reload;
+                    return; // A control press never claims or releases the drag pointer.
+                }
+            }
+            if (dragPointer == NoPointer)
+                BeginWeaponDrag(pointer, position);
         }
 
         private void ApplyHorizontalWeaponInput(float horizontal, float delta)
@@ -425,7 +443,7 @@ namespace Douyin.Prototype
                 float previousCharge = mortarAimHeld;
                 mortarAimHeld += delta;
                 if (previousCharge < MortarChargeTime && mortarAimHeld >= MortarChargeTime &&
-                    mortarChargeAudio != null && mortarChargeReadyClip != null)
+                    mortarChargeAudio != null && AudioReady(mortarChargeReadyClip))
                 {
                     mortarChargeAudio.Stop();
                     mortarChargeAudio.loop = false;
@@ -451,6 +469,7 @@ namespace Douyin.Prototype
         {
 #if UNITY_EDITOR
             CapturePointer(TracePointerAction.Begin, pointer, position);
+            RecordCannonHumanPointer("begin", pointer, position);
 #endif
             Rect viewport = PortraitViewport(Screen.width, Screen.height);
             float scale = viewport.width / LayoutWidth;
@@ -462,6 +481,19 @@ namespace Douyin.Prototype
             if (layoutPoint.y < safeTop || layoutPoint.y >= LayoutHeight - safeBottom || BattleHudRect(safeBottom).Contains(layoutPoint))
                 return;
             Vector2 world = ScreenPointOnArena(position);
+            Vector2 localPoint = transform.InverseTransformPoint(world);
+            if (selectedWeapon == SniperWeapon && SniperAvailable && !IsDeploying(SniperWeapon))
+            {
+                Vector2 aim = localPoint - SniperOrigin;
+                if (aim.y >= 0.60f && aim.sqrMagnitude >= 1.2f)
+                {
+                    dragPointer = pointer;
+                    dragMortarAim = false;
+                    dragSniperAim = true;
+                    BeginSniperAim(localPoint);
+                }
+                return;
+            }
             if (selectedWeapon == MortarWeapon && CanAimManualMortar(transform.InverseTransformPoint(world)))
             {
                 dragPointer = pointer;
@@ -484,11 +516,6 @@ namespace Douyin.Prototype
             dragScreenX = position.x;
             dragWeaponX = WeaponPosition(selectedWeapon);
             dragSniperAim = weapon == SniperWeapon;
-            if (dragSniperAim)
-            {
-                sniperPointerStart = transform.InverseTransformPoint(world);
-                BeginSniperAim(SniperForwardAim);
-            }
         }
 
         private Vector2 ScreenPointOnArena(Vector2 position)
@@ -506,8 +533,13 @@ namespace Douyin.Prototype
             }
 #if UNITY_EDITOR
             CapturePointer(canceled ? TracePointerAction.Cancel : TracePointerAction.End, dragPointer, position);
+            RecordCannonHumanPointer(canceled ? "cancel" : "end", dragPointer, position);
 #endif
-            if (selectedWeapon == MortarWeapon && dragMortarAim)
+            // Android can deliver the only displacement of a fast flick in Ended.
+            // Recompute from the press origin, so a repeated final point adds no travel.
+            if (!canceled && dragPointer != NoPointer && selectedWeapon == PrecisionCannon)
+                ApplyHorizontalDrag(position);
+            else if (selectedWeapon == MortarWeapon && dragMortarAim)
             {
                 Vector2 landing = transform.InverseTransformPoint(ScreenPointOnArena(position));
                 if (!canceled && CanAimManualMortar(landing))
@@ -558,7 +590,7 @@ namespace Douyin.Prototype
             bool mortar = MortarAvailable && !IsDeploying(MortarWeapon) && ContainsWeaponPoint(mortarCarriageArt, position);
             Vector2 cannonCenter = heavyTravelArt != null ? heavyTravelArt.bounds.center :
                 gunEmplacement != null ? gunEmplacement.bounds.center : cannonMount.position;
-            if (SniperAvailable && !IsDeploying(SniperWeapon) && (IsSniperDeckPoint(position) ||
+            if (SniperAvailable && !IsDeploying(SniperWeapon) && (IsSniperDeckPoint(position) || ContainsWeaponPoint(nightMask, position) ||
                 (ContainsWeaponPoint(sniperCarriage, position) &&
                 (!cannon || ((Vector2)sniperCarriage.bounds.center - position).sqrMagnitude <
                     (cannonCenter - position).sqrMagnitude) &&
@@ -592,6 +624,7 @@ namespace Douyin.Prototype
         {
 #if UNITY_EDITOR
             CapturePointer(TracePointerAction.Move, dragPointer, position);
+            RecordCannonHumanPointer("move", dragPointer, position);
 #endif
             if (selectedWeapon == MortarWeapon && dragMortarAim)
             {
@@ -605,6 +638,11 @@ namespace Douyin.Prototype
                 UpdateSniperPointerAim(position);
                 return;
             }
+            ApplyHorizontalDrag(position);
+        }
+
+        private void ApplyHorizontalDrag(Vector2 position)
+        {
             Rect viewport = PortraitViewport(Screen.width, Screen.height);
             if (viewport.width <= 0f)
                 return;
@@ -614,8 +652,7 @@ namespace Douyin.Prototype
 
         private void UpdateSniperPointerAim(Vector2 position)
         {
-            Vector2 aim = transform.InverseTransformPoint(ScreenPointOnArena(position));
-            sniperAimPoint = (aim - sniperPointerStart).sqrMagnitude <= 0.04f ? SniperForwardAim : aim;
+            sniperAimPoint = transform.InverseTransformPoint(ScreenPointOnArena(position));
         }
 
         private static bool IsLargeEnemy(EnemyType type)
@@ -653,7 +690,7 @@ namespace Douyin.Prototype
             foreach (Enemy enemy in enemies)
             {
                 float lateral = Mathf.Abs(enemy.Position.x - origin.x);
-                Vector2 aim = OpeningWeaponRoles ? GroundWeaponAimPoint(enemy) : EnemyAimPoint(enemy);
+                Vector2 aim = GroundWeaponAimPoint(enemy);
                 if (enemy.Health <= 0f || aim.y > PortraitCameraSize + 0.2f)
                     continue;
                 if (enemy.Type == EnemyType.BuildCarrier)
@@ -678,7 +715,7 @@ namespace Douyin.Prototype
             if (best == null)
                 return;
 
-            Vector2 bestAim = OpeningWeaponRoles ? GroundWeaponAimPoint(best) : EnemyAimPoint(best);
+            Vector2 bestAim = GroundWeaponAimPoint(best);
             float aimOffset = bestAim.y - EnemyAimPoint(best).y;
             float floor = GateY + 0.18f + best.Size * 0.5f + aimOffset;
             float slowTime = Mathf.Clamp(best.SlowTime, 0f, MortarFlightTime);
@@ -698,8 +735,17 @@ namespace Douyin.Prototype
                 Mathf.Abs(landing.x) <= spawnBand.localScale.x * 0.5f;
         }
 
-        private bool IsOpeningMortarWave =>
-            IsOpeningWave && selectedWeapon == MortarWeapon;
+        private float MortarShellDamage(bool manual) =>
+            28f + 5f * UpgradeRank(Upgrade.Mortar, MortarWeapon) +
+            7f * UpgradeRank(Upgrade.Power, MortarWeapon) + (manual ? 14f : 0f);
+
+        private float MortarFireInterval(bool manual, bool charged)
+        {
+            float interval = manual ? ManualMortarBaseInterval * (charged ? 1f : QuickMortarIntervalScale) :
+                0.90f / (selectedWeapon == SniperWeapon ? 0.42f : 0.50f);
+            return interval * EquipmentIntervalMultiplier(MortarWeapon) / (1f + 0.12f * UpgradeRank(Upgrade.Rate, MortarWeapon) +
+                0.19f * Mathf.Min(UpgradeRank(Upgrade.MortarCycle, MortarWeapon), 6));
+        }
 
         private void AimMortarBody(Vector2 landing)
         {
@@ -732,10 +778,20 @@ namespace Douyin.Prototype
             Bounds body = mortarCarriageArt.sprite.bounds;
             float muzzleX = body.center.x;
             float muzzleY = body.max.y;
-            if (mortarAimFrames != null && mortarAimFrames.Length == 15)
+            if (starFrames != null)
             {
-                float[] xs = { .683f, .660f, .631f, .608f, .574f, .547f, .528f, .500f, .471f, .451f, .424f, .390f, .368f, .339f, .316f };
-                float[] ys = { .879f, .886f, .895f, .902f, .908f, .911f, .912f, .918f, .912f, .911f, .908f, .902f, .895f, .886f, .879f };
+                Vector2 tip = StarTip(mortarAimFrameIndex);
+                muzzleX = Mathf.Lerp(body.min.x,body.max.x,tip.x);
+                muzzleY = Mathf.Lerp(body.min.y,body.max.y,tip.y);
+            }
+            else if (mortarAimFrames != null && mortarAimFrames.Length == 15)
+            {
+                float[] xs = mortarUsesVideoAim
+                    ? MortarVideoMuzzleXs
+                    : new[] { .683f, .660f, .631f, .608f, .574f, .547f, .528f, .500f, .471f, .451f, .424f, .390f, .368f, .339f, .316f };
+                float[] ys = mortarUsesVideoAim
+                    ? new[] { .871f, .875f, .881f, .893f, .898f, .902f, .912f, .920f, .920f, .918f, .916f, .906f, .900f, .881f, .871f }
+                    : new[] { .879f, .886f, .895f, .902f, .908f, .911f, .912f, .918f, .912f, .911f, .908f, .902f, .895f, .886f, .879f };
                 muzzleX = Mathf.Lerp(body.min.x, body.max.x, xs[mortarAimFrameIndex]);
                 muzzleY = Mathf.Lerp(body.min.y, body.max.y, ys[mortarAimFrameIndex]);
             }
@@ -752,14 +808,9 @@ namespace Douyin.Prototype
             mortarRecoil = 0.36f;
             KickImpactCamera(Vector2.down, selectedWeapon == MortarWeapon ? 0.115f : 0.035f, 0.21f);
             bool manual = selectedWeapon == MortarWeapon;
-            float damage = 28f + progress.gunRank * 1.5f + 5f * UpgradeRank(Upgrade.Mortar, MortarWeapon) +
-                7f * UpgradeRank(Upgrade.Power, MortarWeapon);
-            if (IsOpeningMortarWave)
-                damage += 14f;
-            else if (stageIndex == 0 && manual)
-                damage += 8f;
-            else if (IsSecondStage && manual)
-                damage += 10f;
+            float damage = MortarShellDamage(manual);
+            if (mortarTrialActive)
+                mortarTrialShots++;
             LaunchMortarShell(muzzle, landing, damage, rewardsClusterHit: manual, precision: manual && charged,
                 quick: manual && !charged);
             int twinRank = UpgradeRank(Upgrade.Twin, MortarWeapon);
@@ -769,19 +820,13 @@ namespace Douyin.Prototype
                 LaunchMortarShell(muzzle + inward * 0.15f, landing + inward * radius * 0.70f,
                     damage * TwinShotMultiplier(twinRank), rewardsClusterHit: false, precision: false, quick: manual && !charged);
             }
-            float baseDelay = manual
-                ? (stageIndex == 0 ? (IsOpeningWave ? 1.05f : 1.25f) :
-                    (IsSecondStage ? 0.68f : 0.90f) * ManualMortarIntervalMultiplier) *
-                    (charged ? 1f : QuickMortarIntervalScale)
-                : 0.90f / (selectedWeapon == SniperWeapon ? 0.42f : 0.50f);
-            mortarDelay = baseDelay / (1f + 0.12f * UpgradeRank(Upgrade.Rate, MortarWeapon) +
-                0.19f * Mathf.Min(UpgradeRank(Upgrade.MortarCycle, MortarWeapon), 6));
+            mortarDelay = MortarFireInterval(manual, charged);
             mortarReloadDuration = mortarDelay;
             StartMortarReloadSound();
         }
 
         private Vector2 MortarAimPoint(Enemy enemy) =>
-            OpeningWeaponRoles ? GroundWeaponAimPoint(enemy) : EnemyAimPoint(enemy);
+            GroundWeaponAimPoint(enemy);
 
         private static bool IsMortarClusterTarget(Enemy enemy) =>
             enemy.Type != EnemyType.BuildCarrier && !IsLargeEnemy(enemy.Type);
@@ -807,12 +852,15 @@ namespace Douyin.Prototype
             float radius = MortarRankRadius;
             bool manual = selectedWeapon == MortarWeapon;
             float impactDamageScale = damageScale * (manual ? ManualMortarDamageScale : 1f);
-            bool strongBossHit = OpeningWeaponRoles || (IsSecondStage && manual);
+            bool strongBossHit = manual;
             float blastDamage = damage + blastRank * 2f;
             bool hasBurstArt = burstShell != null && burstShell.Impact.Length > 0;
             int clusterHits = 0;
+            int trialDefeated = 0;
             mortarHitTargets.Clear();
-            PlayBattleSound(mortarArcHitClip ?? burstShell?.Hit ?? burstImpactClip, ref nextBurstSound, 0.18f,
+            bool charged = HasElement(Upgrade.ArcRelay);
+            AudioClip accent = charged ? mortarArcHitClip : chillRank > 0 ? frostImpactClip : null;
+            PlayBattleSound(accent ?? burstShell?.Hit ?? burstImpactClip, ref nextBurstSound, 0.18f,
                 WeaponSoundVolume(MortarWeapon, 0.66f));
             KickImpactCamera(Vector2.up, manual ? 0.068f : 0.043f, 0.17f);
             foreach (Enemy enemy in enemies)
@@ -844,39 +892,51 @@ namespace Douyin.Prototype
                     if (TryBreakBossGuard(enemy))
                         guardBreakDamage = enemy.MaxHealth * BossGuardBreakDamageFraction;
                     else if (boss && !IsGuardedStageBoss(enemy))
-                        guardBreakDamage = enemy.MaxHealth * (stageIndex == 2 && enemy.Type == EnemyType.Boss ? 0.16f : 0.10f);
+                        guardBreakDamage = enemy.MaxHealth * (enemy.Type == EnemyType.Boss ? 0.16f : 0.10f);
                     hitDamage *= boss ? (strongBossHit ? 1.65f : 2.8f) : 1.20f;
                 }
-                if (stageIndex == 0 && manual && precision && fastEnemy)
+                if (manual && precision && fastEnemy)
                     hitDamage *= 1.20f;
                 mortarHitTargets.Add(new Vector4(offset.x / radius, offset.y / radius, 0f, 0f));
-                DamageEnemy(enemy, hitDamage * impactDamageScale + guardBreakDamage, chillRank, offset, 0.76f);
+                DamageEnemy(enemy, MortarBlastDamage(hitDamage * impactDamageScale) + guardBreakDamage, chillRank, offset, 0.76f);
+#if UNITY_EDITOR
+                if (!manual)
+                    RecordCampaignCannonSupportKill(enemy, "坠星");
+#endif
+                if (mortarTrialActive && enemy.Health <= 0f)
+                    trialDefeated++;
 #if UNITY_EDITOR
                 if (manual && enemy.Type == EnemyType.BuildCarrier)
                     campaignAudit?.RecordCarrierMortarHit(enemy.Health);
 #endif
             }
+            if (mortarTrialActive)
+                RecordMortarTrialImpact(quick, mortarHitTargets.Count, trialDefeated);
             if (manual && clusterCountAtLaunch >= 0 && clusterHits >= MortarClusterTargetCount &&
                 clusterHits - clusterCountAtLaunch >= MortarClusterMinimumGrowth && mortarDelay > 0f)
             {
                 mortarDelay = Mathf.Max(0f, mortarDelay - MortarClusterCooldownRefund);
                 ShowBattleTechnique("预判命中 · 装填缩短");
             }
-            if (!PlayMortarArcImpact(location, radius))
+            if (!PlayMortarArcImpact(location, radius, chillRank > 0, charged))
                 PlayBattleEffect(hasBurstArt ? burstShell.Impact : areaBurstEffect, location, radius * 2f,
                     hasBurstArt ? 40f : 32f, waitForWaveEnd: true);
         }
 
-        private float MortarRankRadius => (MortarRadius + (IsOpeningMortarWave ? 0.46f :
-            selectedWeapon == MortarWeapon ? (IsSecondStage ? 0.38f : 0.18f) : 0f) +
+        private const float WideMortarRadiusScale = 1.30f;
+        private const float WideMortarDamageScale = 0.72f;
+        private bool WideMortarEquipped => UpgradeRank(Upgrade.WideMortar, MortarWeapon) > 0;
+        private float MortarBlastDamage(float damage) => damage * (WideMortarEquipped ? WideMortarDamageScale : 1f);
+        private float MortarRankRadius => (MortarRadius + (selectedWeapon == MortarWeapon ? 0.46f : 0f) +
             0.12f * Mathf.Min(UpgradeRank(Upgrade.Blast, MortarWeapon), 8)) *
-            (selectedWeapon == MortarWeapon ? ManualMortarRadiusScale : 0.90f);
+            (selectedWeapon == MortarWeapon ? ManualMortarRadiusScale : 0.90f) * (WideMortarEquipped ? WideMortarRadiusScale : 1f);
 
         private bool IsDeploying(int weapon) => deployingWeapon == weapon;
 
         private void BeginWeaponDeployment(int weapon)
         {
             ClearWeaponDeployment();
+            WeaponRevealTime = (revealedUnits & (1 << weapon)) == 0 ? 2.6f : 1.05f;
             deployingWeapon = weapon;
             weaponDeploymentAge = 0f;
             weaponRevealAge = 0f;
@@ -888,8 +948,19 @@ namespace Douyin.Prototype
             if (!IsWeaponReveal)
                 return false;
 
+            revealedUnits |= 1 << deployingWeapon;
+            if (weaponRevealAge > .16f && (Input.GetMouseButtonDown(0) ||
+                (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began)))
+            {
+                bay?.Sleep();
+                weaponRevealAge = WeaponRevealTime;
+                return true;
+            }
             float previous = weaponRevealAge;
             weaponRevealAge = Mathf.Min(WeaponRevealTime, weaponRevealAge + delta);
+            if (bay == null) bay = new DeploymentBay();
+            if (IsWeaponReveal) bay.Render(deployingWeapon, weaponRevealAge / WeaponRevealTime);
+            else bay.Sleep();
             AudioClip clip = weaponRevealClips[deployingWeapon];
             if (clip != null)
             {
@@ -915,13 +986,16 @@ namespace Douyin.Prototype
                     ref nextDeploymentSound, 0.30f, 0.36f);
             weaponDeploymentAge += delta;
             float amount = Mathf.Clamp01(weaponDeploymentAge / WeaponDeploymentTime);
-            float travel = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(amount / DockApproachFraction));
+            float travel = Mathf.SmoothStep(0f, 1f, amount / ApproachFraction(deployingWeapon));
             ApplyWeaponDeploymentOffset(-1.45f * (1f - travel));
+            bool jacks = deployingWeapon == MortarWeapon && starFrames != null;
+            if (jacks) StarLanding(weaponDeploymentAge,delta,WeaponDeploymentTime);
             if (amount < 1f)
                 return;
 
             int arrived = deployingWeapon;
             deployingWeapon = -1;
+            if (jacks) return;
             Vector2 origin = arrived == PrecisionCannon ? ShotOrigin :
                 arrived == MortarWeapon ? (Vector2)mortarMount.localPosition : SniperOrigin;
             PlayBattleEffect(mortarMuzzleSmoke, origin + new Vector2(-0.48f, -0.38f), 0.42f, 24f);

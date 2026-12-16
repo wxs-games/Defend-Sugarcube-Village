@@ -4,7 +4,7 @@ namespace Douyin.Prototype
 {
     public sealed partial class DefensePrototype
     {
-        private enum UiSound { Click, Back, UpgradeOffer, UpgradeConfirm, Defeat, Victory }
+        private enum UiSound { Click, Back, UpgradeOffer, UpgradeConfirm, Defeat, Victory, IncomingWarning }
 
         private AudioSource uiAudio;
         private AudioClip[] uiSoundClips;
@@ -18,7 +18,8 @@ namespace Douyin.Prototype
                 Resources.Load<AudioClip>("DefenseAudio/UiUpgradeOffer"),
                 Resources.Load<AudioClip>("DefenseAudio/UiUpgradeConfirm"),
                 Resources.Load<AudioClip>("DefenseAudio/UiDefeat"),
-                Resources.Load<AudioClip>("DefenseAudio/UiVictory")
+                Resources.Load<AudioClip>("DefenseAudio/UiVictory"),
+                Resources.Load<AudioClip>("DefenseAudio/UiIncomingWarning")
             };
             if (System.Array.TrueForAll(uiSoundClips, clip => clip == null))
                 return;
@@ -37,8 +38,14 @@ namespace Douyin.Prototype
                 return;
 
             AudioClip clip = uiSoundClips[(int)sound];
-            if (clip != null)
-                uiAudio.PlayOneShot(clip, sound == UiSound.Defeat ? 0.45f : 0.35f);
+            if (AudioReady(clip))
+            {
+                float gain=sound == UiSound.IncomingWarning ? 0.56f : sound == UiSound.Defeat ? 0.45f : 0.35f;
+#if UNITY_EDITOR
+                TraceSound(clip, gain);
+#endif
+                uiAudio.PlayOneShot(clip, gain);
+            }
         }
     }
 }

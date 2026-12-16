@@ -61,7 +61,6 @@ namespace Douyin.Prototype
                 }
             }
             SetHordeVideoAtlasRegion(gateWardenMotionSheets, frame, ColossusSlamTexture, ColossusSlamUv);
-            hordeMotionProperties.SetVector(PaletteBandsProperty, Vector4.zero);
             hordeMotionProperties.SetVector(ColossusSlamPose, new Vector4(1.12f, 1.82f, 0.18f, 1f));
             hordeMotionProperties.SetFloat(ColossusBlend, blend);
         }

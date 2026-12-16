@@ -36,36 +36,42 @@ namespace Douyin.Prototype
             if (musicSource.clip != desired)
             {
                 musicSource.Stop();
-                musicSource.clip = desired;
-                musicSource.volume = desired == preparationLoop ? 0.30f : 0.24f;
-                musicPaused = false;
-                if (desired != null && !pause)
-                    musicSource.Play();
-                return;
+                lowIntegrityAudio.Stop();
+                lowIntegrityMix=lowIntegrityAudio.volume=0;
+                musicSource.clip=desired;
+                musicSource.volume=desired==preparationLoop ? .218f : .235f;
+                musicPaused=false;
             }
-
-            if (desired == null)
-                return;
-
+            if (!desired) return;
             if (pause)
             {
-                if (musicSource.isPlaying)
+                if(!musicPaused && musicSource.isPlaying)
                 {
                     musicSource.Pause();
-                    musicPaused = true;
+                    lowIntegrityAudio.Pause();
+                    musicPaused=true;
                 }
-
                 return;
             }
-
             if (musicPaused)
             {
                 musicSource.UnPause();
-                musicPaused = false;
+                lowIntegrityAudio.UnPause();
+                musicPaused=false;
             }
-            else if (!musicSource.isPlaying)
+            if(!AudioReady(desired)) return;
+            // Both 16-bar stems share the same first downbeat, including after a pause.
+            bool layer=desired==battleLoop && AudioReady(lowIntegrityClip);
+            if(!musicSource.isPlaying)
             {
+                lowIntegrityAudio.Stop();
                 musicSource.Play();
+            }
+            if(layer && !lowIntegrityAudio.isPlaying)
+            {
+                lowIntegrityAudio.clip=lowIntegrityClip;
+                lowIntegrityAudio.time=musicSource.time % lowIntegrityClip.length;
+                lowIntegrityAudio.Play();
             }
         }
     }

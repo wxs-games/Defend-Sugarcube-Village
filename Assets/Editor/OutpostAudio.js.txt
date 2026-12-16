@@ -1,0 +1,48 @@
+// Unity calls SetLoopValues before the asynchronous decoder returns.
+// Use the duration from Unity's AAC/MP4 container until the decoded buffer exists.
+function createOutpostAudio(adapter, memory) {
+    const durations = Object.create(null);
+    function seconds(bytes, offset, length) {
+        const end = offset + length;
+        if (offset < 0 || length < 16 || end > bytes.byteLength) return 0;
+        const view = new DataView(bytes.buffer, bytes.byteOffset + offset, length);
+        function findBox(from, to, type) {
+            for (let i=from; i+8<=to;) {
+                const size = view.getUint32(i);
+                if (size < 8 || i+size > to) break;
+                if (view.getUint32(i+4) === type) return i;
+                i += size;
+            }
+            return -1;
+        }
+        const movie = findBox(0,length,0x6d6f6f76); // moov
+        if (movie < 0) return 0;
+        const header = findBox(movie+8,movie+view.getUint32(movie),0x6d766864); // mvhd
+        if (header < 0 || view.getUint32(header)<28 || view.getUint8(header+8)!==0) return 0;
+        const rate = view.getUint32(header+20), ticks = view.getUint32(header+24);
+        return rate && ticks!==0xffffffff ? ticks/rate : 0;
+    }
+    return {
+        load: function(ptr, size) {
+            const duration = seconds(memory(),ptr,size);
+            const id = adapter._JS_Sound_Load.apply(adapter, arguments);
+            if (id && duration) durations[id] = duration;
+            return id;
+        },
+        length: function(id) {
+            if (!durations[id]) return adapter._JS_Sound_GetLength(id);
+            const state = adapter._JS_Sound_GetLoadState(id);
+            if (state === 2) return 0; // A failed clip must not appear playable.
+            // The TTSDK adapter reports lengths in Unity's 44.1 kHz sample units.
+            // A compressed music stream may be playable before it reports its duration.
+            const decoded = state === 0 ? adapter._JS_Sound_GetLength(id) : 0;
+            return decoded > 0 ? decoded : Math.round(durations[id] * 44100);
+        },
+        release: function(id) {
+            delete durations[id];
+            return adapter._JS_Sound_ReleaseInstance.apply(adapter, arguments);
+        }
+    };
+}
+var outpostSound = createOutpostAudio(UnityNamespace.UnitySoundAdapter, function() { return HEAPU8; });
+

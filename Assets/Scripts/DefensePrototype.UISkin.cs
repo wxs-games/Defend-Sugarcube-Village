@@ -4,7 +4,7 @@ namespace Douyin.Prototype
 {
     public sealed partial class DefensePrototype
     {
-        private enum PanelSkin { List, Hud, Action, Overlay, Secondary, Disabled }
+        private enum PanelSkin { List, Hud, Action, Overlay, Secondary, Disabled, Primary, Warm }
         private const PanelSkin listPanelSkin = PanelSkin.List;
         private const PanelSkin hudPanelSkin = PanelSkin.Hud;
         private const PanelSkin actionPanelSkin = PanelSkin.Action;
@@ -13,8 +13,7 @@ namespace Douyin.Prototype
         private Texture2D salvageIcon;
         private RenderTexture[] upgradePaletteViews;
         private Texture2D[] weaponShowcaseArt;
-        private Texture2D sniperShowcaseDeck;
-        private GUIStyle weaponShowcaseTitle;
+        private Texture2D[][] homeWeaponMotion;
         private float hudIntegrity;
         private float hudWaveProgress;
         private float waveBannerTime;
@@ -41,8 +40,9 @@ namespace Douyin.Prototype
             }
             waveBannerTime = Mathf.Max(0f, waveBannerTime - delta);
             float easing = 1f - Mathf.Exp(-12f * delta);
-            hudIntegrity = Mathf.Lerp(hudIntegrity, integrity / MaxIntegrity, easing);
-            hudWaveProgress = Mathf.Lerp(hudWaveProgress, 1f - WaveTimeLeft / WaveDuration, easing);
+            hudIntegrity = Mathf.Lerp(hudIntegrity, integrity / (WeaponTrialActive ? SniperTrialGate : MaxIntegrity), easing);
+            float waveProgress = WeaponTrialActive ? elapsed / SniperTrialDuration : 1f - WaveTimeLeft / WaveDuration;
+            hudWaveProgress = Mathf.Lerp(hudWaveProgress, waveProgress, easing);
         }
 
         private void DrawPrimaryAction(Rect area, string label, System.Action action)
@@ -53,15 +53,7 @@ namespace Douyin.Prototype
                 face.y += 3f;
             if (Event.current.type == EventType.Repaint)
             {
-                Fill(new Rect(area.x, area.y + 5f, area.width, area.height), Vibe20.Ink);
-                Fill(face, held ? Vibe20.Orange : Vibe20.Gold);
-                Fill(new Rect(face.x, face.y, face.width, 3f), Vibe20.Yellow);
-                float sweep = Mathf.Repeat(Time.unscaledTime * 0.34f, 1f) * (face.width + 82f) - 82f;
-                float sweepStart = Mathf.Max(0f, sweep);
-                float sweepEnd = Mathf.Min(face.width, sweep + 24f);
-                if (sweepEnd > sweepStart)
-                    Fill(new Rect(face.x + sweepStart, face.y + 5f, sweepEnd - sweepStart, face.height - 10f),
-                        WithOpacity(Vibe20.Ivory, 0.12f));
+                DrawPanelSkin(face,PanelSkin.Primary);
             }
             if (GUI.Button(area, GUIContent.none, GUIStyle.none))
             {
@@ -74,9 +66,6 @@ namespace Douyin.Prototype
         private void InitializePanelSkins()
         {
             salvageIcon = CreateSalvageIcon();
-            preparationPortrait = LoadComponent("PreparationPortrait");
-            beaconLoopSheets = Resources.LoadAll<Texture2D>("DefenseUI/BeaconLoop");
-            System.Array.Sort(beaconLoopSheets, (left, right) => string.CompareOrdinal(left.name, right.name));
             PrepareInterfacePalette();
             upgradeIcons = new[]
             {
@@ -87,12 +76,27 @@ namespace Douyin.Prototype
                 upgradePaletteViews = new RenderTexture[upgradeIcons.Length];
             weaponShowcaseArt = new[]
             {
-                Resources.Load<Texture2D>("DefenseArena/CannonAim/Aim_07"),
-                Resources.Load<Texture2D>("DefenseArena/MortarAim/Aim_07"),
-                Resources.Load<Texture2D>("DefenseArena/TrackedSniperScout")
+                Resources.Load<Texture2D>("DefenseArena/CardIdleCannon/Idle_00"),
+                starFrames != null ? starFrames[7].texture : Resources.Load<Texture2D>("DefenseArena/MortarAim/Aim_07"),
+                Resources.Load<Texture2D>("DefenseArena/CardIdleSniper/Idle_00")
             };
-            sniperShowcaseDeck = Resources.Load<Texture2D>("DefenseArena/TrackedSniperDeck");
-            weaponShowcaseTitle = new GUIStyle(titleStyle) { alignment = TextAnchor.MiddleCenter };
+            homeWeaponMotion = new Texture2D[3][];
+            string[] motionFolders = { "CardIdleCannon", "CardIdleMortar", "CardIdleSniper" };
+            for (int i = 0; i < motionFolders.Length; i++)
+            {
+                if (i == MortarWeapon && starFrames != null)
+                {
+                    homeWeaponMotion[i] = new Texture2D[56];
+                    for (int j=0;j<56;j++)
+                    {
+                        int pose = Mathf.RoundToInt(7 + 7 * Mathf.Sin(j * Mathf.PI / 28));
+                        homeWeaponMotion[i][j] = starFrames[pose].texture;
+                    }
+                    continue;
+                }
+                homeWeaponMotion[i] = Resources.LoadAll<Texture2D>("DefenseArena/" + motionFolders[i]);
+                System.Array.Sort(homeWeaponMotion[i], (a, b) => string.CompareOrdinal(a.name, b.name));
+            }
         }
 
         private static Texture2D CreateSalvageIcon()
@@ -148,38 +152,23 @@ namespace Douyin.Prototype
             if (Event.current.type != EventType.Repaint)
                 return;
 
-            float enter = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(weaponRevealAge / 0.27f));
-            float leave = Mathf.Clamp01((WeaponRevealTime - weaponRevealAge) / 0.20f);
-            float opacity = enter * leave;
-            Color accent = WeaponAccent[deployingWeapon];
-            Fill(new Rect(0, 0, LayoutWidth, LayoutHeight), WithOpacity(Vibe20.Ink, 0.84f * opacity));
-            Color panel = WithOpacity(Vibe20.Steel, 0.95f * opacity);
-            Fill(new Rect(48, 326, 444, 514), panel);
-            accent.a = opacity * (0.57f + 0.40f * Mathf.Exp(-Mathf.Pow((weaponRevealAge - 0.25f) * 6f, 2f)));
-            Fill(new Rect(48, 326, 444, 3), accent);
-            Fill(new Rect(48, 837, 444, 3), accent);
-            float beamY = 417f + Mathf.Clamp01(weaponRevealAge / 1.11f) * 269f;
-            Fill(new Rect(57, beamY, 426, 3), new Color(accent.r, accent.g, accent.b, 0.46f * opacity));
-
+            float t = Mathf.Clamp01(weaponRevealAge / WeaponRevealTime);
+            float opacity = Mathf.Min(Mathf.Clamp01(t*15),Mathf.Clamp01((1-t)*8));
+            float y = LayoutHeight*.47f;
             Color previous = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, opacity);
-            GUI.Label(new Rect(80, 346, 380, 42), "即将部署", buttonStyle);
-            float artSize = Mathf.Lerp(230f, 305f, enter);
-            const float artCenterY = 539f;
-            Texture2D source = weaponShowcaseArt[deployingWeapon];
-            Texture art = deployingWeapon == SniperWeapon ? PaintedWeaponPreview(source, deployingWeapon) : source;
-            if (deployingWeapon == SniperWeapon && sniperShowcaseDeck != null)
-                GUI.DrawTexture(new Rect((LayoutWidth - artSize * 0.57f) * 0.5f, artCenterY + artSize * 0.28f,
-                    artSize * 0.57f, artSize * 0.30f), PaintedWeaponPreview(sniperShowcaseDeck, SniperWeapon),
-                    ScaleMode.ScaleToFit, true);
-            if (art != null)
-                GUI.DrawTexture(new Rect((LayoutWidth - artSize) * 0.5f, artCenterY - artSize * 0.5f, artSize, artSize),
-                    art, ScaleMode.ScaleToFit, true);
-            string name = ControlWeaponName(deployingWeapon);
-            string hint = deployingWeapon == PrecisionCannon ? "横移对线，优先截击快怪" : deployingWeapon == MortarWeapon ?
-                "预判兽群落点，轰炸成团目标" : "按住蓄力，松手贯穿一线";
-            GUI.Label(new Rect(80, 722, 380, 64), name, weaponShowcaseTitle);
-            GUI.Label(new Rect(75, 789, 390, 40), hint, buttonStyle);
+            Fill(new Rect(0,0,540,LayoutHeight),WithOpacity(new Color32(17,23,40,255),opacity));
+            GUI.color = new Color(1,1,1,opacity);
+            if (bay != null) GUI.DrawTexture(new Rect(0,y-540,540,1080),bay.target);
+            float slide = Mathf.SmoothStep(0,1,(t-.28f)*4);
+            float x = 28 - 185*(1-slide);
+            GUI.color = new Color(1,1,1,opacity*slide);
+            float row=y+Mathf.Min(225,LayoutHeight*.23f);
+            Fill(new Rect(0,row,540,LayoutHeight-row),WithOpacity(new Color32(17,23,40,255),.91f*slide*opacity));
+            Fill(new Rect(0,row,116*slide,4),WithOpacity(WeaponAccent[deployingWeapon],opacity));
+            GUI.Label(new Rect(x,row+6,300,64),ControlWeaponName(deployingWeapon),titleStyle);
+            GUI.Label(new Rect(x,row+65,465,34),deployingWeapon==0?"横移对线，优先截击快怪":deployingWeapon==1?
+                "预判兽群落点，轰炸成团目标":"按住蓄力，松手贯穿一线",captionStyle);
+            GUI.Label(new Rect(324,row+19,184,40),"0"+(deployingWeapon+1)+"   /   03",statusStyle);
             GUI.color = previous;
         }
 
@@ -188,8 +177,16 @@ namespace Douyin.Prototype
             return Resources.Load<Texture2D>("DefenseUI/Components/" + name);
         }
 
+        private Texture2D supportGlyphs;
         private void DrawUpgradeIcon(Rect rect, Upgrade upgrade)
         {
+            if(upgrade>=Upgrade.ArcRelay)
+            {
+                int k=(int)upgrade-(int)Upgrade.ArcRelay;
+                if(!supportGlyphs)supportGlyphs=Resources.Load<Texture2D>("DefenseUI/SupportGlyphs");
+                if(supportGlyphs)GUI.DrawTextureWithTexCoords(rect,supportGlyphs,new Rect(.2f*k,0,.2f,1));
+                return;
+            }
             Upgrade art = upgrade;
             if (upgrade == Upgrade.RepairGate)
                 art = Upgrade.Mortar;
@@ -223,26 +220,23 @@ namespace Douyin.Prototype
             return color;
         }
 
+        private static readonly GUIStyle[] fieldSkins = new GUIStyle[8];
+        private Texture2D fieldLining;
+
+        private static Texture2D FieldArt(string name) => Resources.Load<Texture2D>("DefenseUI/Field/"+name);
+
         private static void DrawPanelSkin(Rect rect, PanelSkin skin)
         {
-            if (Event.current.type != EventType.Repaint)
-                return;
-
-            Color panel = skin switch
+            if(Event.current.type!=EventType.Repaint) return;
+            int id=(int)skin;
+            var style=fieldSkins[id];
+            if(style==null || !style.normal.background)
             {
-                PanelSkin.Action => Vibe20.Navy,
-                PanelSkin.Disabled => Vibe20.Ink,
-                _ => Vibe20.Steel
-            };
-            Color border = skin == PanelSkin.Disabled ? Vibe20.Steel : Vibe20.Slate;
-            Fill(new Rect(rect.x + 2, rect.y + 4, rect.width, rect.height), Vibe20.Ink);
-            Fill(rect, panel);
-            Fill(new Rect(rect.x, rect.y, rect.width, 1f), border);
-            if (skin is PanelSkin.Action or PanelSkin.Secondary or PanelSkin.Hud)
-            {
-                Color accent = skin == PanelSkin.Secondary ? Vibe20.Gold : Vibe20.Cyan;
-                Fill(new Rect(rect.x, rect.y + 5f, 3f, rect.height - 10f), accent);
+                style=new GUIStyle { border=new RectOffset(16,16,16,16) };
+                style.normal.background=FieldArt("Skin"+id);
+                fieldSkins[id]=style;
             }
+            style.Draw(rect,GUIContent.none,false,false,false,false);
         }
     }
 }

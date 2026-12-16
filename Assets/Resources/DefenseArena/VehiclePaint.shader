@@ -34,6 +34,7 @@ Shader "Douyin/Vehicle Paint"
             #pragma multi_compile_instancing
             #pragma multi_compile _ ETC1_EXTERNAL_ALPHA
             #include "UnitySprites.cginc"
+            #include "FrontierField.cginc"
             #include "VehiclePaintColors.cginc"
             sampler2D _RingGlow;
             fixed4 _RingColor;
@@ -89,6 +90,7 @@ Shader "Douyin/Vehicle Paint"
                 if (abs(_CannonBarrelPose.x) > 0.0001)
                     source = SampleRotatedBarrel(input.texcoord, source);
                 source.rgb = Paint(source.rgb);
+                source.rgb = FieldMetal(source.rgb,input.texcoord);
                 if (_RingColor.a > 0)
                 {
                     fixed2 glow = tex2D(_RingGlow, input.texcoord).rg;

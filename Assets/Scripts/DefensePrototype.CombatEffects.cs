@@ -33,11 +33,10 @@ namespace Douyin.Prototype
         private Sprite[] impactDisc;
         private Sprite[] impactRing;
         private const float MortarArcDuration = 0.46f;
-        private const int MortarArcTargetsPerEffect = 16;
+        private const int MortarArcBranches = 5;
         private static readonly int MortarArcAge = Shader.PropertyToID("_ArcAge");
-        private static readonly int MortarArcTargets = Shader.PropertyToID("_ArcTargets");
-        private static readonly int MortarArcTargetCount = Shader.PropertyToID("_ArcTargetCount");
-        private readonly List<Vector4> mortarHitTargets = new List<Vector4>(MortarArcTargetsPerEffect);
+        private static readonly int FrontColor = Shader.PropertyToID("_FrontColor");
+        private readonly List<Vector4> mortarHitTargets = new List<Vector4>(32);
         private MaterialPropertyBlock mortarArcProperties;
         private Material mortarArcMaterial;
         private Vector3 impactCameraOffset;
@@ -63,9 +62,8 @@ namespace Douyin.Prototype
             public float AccentExpansion;
             public bool IsMortarArc;
             public Material DefaultMaterial;
-            public Vector4[] ArcTargets;
-            public int ArcTargetCount;
-            public bool ArcShowArea;
+            public Color FrontTint;
+            public float ArcRotation;
         }
 
         private readonly List<BattleEffect> battleEffects = new List<BattleEffect>(MaxBattleEffects);
@@ -101,6 +99,13 @@ namespace Douyin.Prototype
 
         private void PlayDestruction(Enemy enemy)
         {
+            if (ContactAt(EnemyAimPoint(enemy) + EnemyHitOffset(enemy), enemy.HitDisplacement,
+                Mathf.Clamp(enemy.Size,.5f,1.55f), ContactKind.Break, enemy.Variant?.Accent ?? Amber))
+            {
+                destructionTimeLeft = Mathf.Max(destructionTimeLeft, normalHitEffect is { Length: > 0 }
+                    ? normalHitEffect.Length / DestructionFps : .31f);
+                return;
+            }
             if (PlayBattleEffect(normalHitEffect, EnemyAimPoint(enemy) + EnemyHitOffset(enemy),
                 Mathf.Max(0.50f, enemy.Size), DestructionFps))
                 destructionTimeLeft = Mathf.Max(destructionTimeLeft, normalHitEffect.Length / DestructionFps);
@@ -109,6 +114,7 @@ namespace Douyin.Prototype
         private void UpdateBattleEffects(float delta)
         {
             AdvanceEnemyDeaths(delta);
+            AdvanceContacts(delta);
             destructionTimeLeft = Mathf.Max(0f, destructionTimeLeft - delta);
             for (int i = battleEffects.Count - 1; i >= 0; i--)
             {
@@ -152,6 +158,7 @@ namespace Douyin.Prototype
 
         private void ClearBattleEffects()
         {
+            ClearContacts();
             destructionTimeLeft = 0f;
             for (int i = battleEffects.Count - 1; i >= 0; i--)
                 ReleaseBattleEffect(i);
@@ -159,6 +166,7 @@ namespace Douyin.Prototype
 
         private bool HasPendingWaveImpact()
         {
+            if (contactTail > 0f) return true;
             foreach (Projectile projectile in projectiles)
                 if (projectile.Lobbed)
                     return true;
@@ -183,7 +191,7 @@ namespace Douyin.Prototype
             battleEffectPool.Push(effect);
         }
 
-        private bool PlayMortarArcImpact(Vector2 point, float radius)
+        private bool PlayMortarArcImpact(Vector2 point, float radius, bool frost, bool charged)
         {
             if (mortarArcMaterial == null)
             {
@@ -193,31 +201,56 @@ namespace Douyin.Prototype
                 mortarArcMaterial = new Material(shader) { name = "Mortar arc impact" };
                 mortarArcProperties = new MaterialPropertyBlock();
             }
-            for (int start = 0; start < Mathf.Max(1, mortarHitTargets.Count); start += MortarArcTargetsPerEffect)
-            {
-                if (!PlayBattleEffect(impactSpark, point, radius * 2f, 1f / MortarArcDuration, waitForWaveEnd: true))
-                    return start > 0;
+            if (!PlayBattleEffect(impactSpark, point, radius * 2f, 1f / MortarArcDuration, waitForWaveEnd: true))
+                return false;
 
-                BattleEffect effect = battleEffects[battleEffects.Count - 1];
-                effect.DefaultMaterial = effect.Renderer.sharedMaterial;
-                effect.Renderer.sharedMaterial = mortarArcMaterial;
-                effect.IsMortarArc = true;
-                effect.ArcShowArea = start == 0;
-                effect.ArcTargetCount = Mathf.Min(MortarArcTargetsPerEffect, mortarHitTargets.Count - start);
-                effect.ArcTargets ??= new Vector4[MortarArcTargetsPerEffect];
-                mortarHitTargets.CopyTo(start, effect.ArcTargets, 0, effect.ArcTargetCount);
-                SetMortarArcAge(effect);
-            }
+            BattleEffect effect = battleEffects[battleEffects.Count - 1];
+            effect.DefaultMaterial = effect.Renderer.sharedMaterial;
+            effect.Renderer.sharedMaterial = mortarArcMaterial;
+            effect.IsMortarArc = true;
+            effect.FrontTint = frost ? FrostFront : charged ? StormFront : HotFront;
+            effect.ArcRotation = Mathf.Repeat(point.x * 2.31f + point.y * 1.59f, Mathf.PI * 2f);
+            ContactAt(point,Vector2.up,radius,frost ? ContactKind.IceBurst : ContactKind.Burst,effect.FrontTint);
+            if (charged) ChooseArcBranches(effect, radius);
+            SetMortarArcAge(effect);
             return true;
+        }
+
+        private void ChooseArcBranches(BattleEffect effect, float radius)
+        {
+            // One stroke per sector. Favour distant contacts so a dense pack never
+            // stacks multiple white strands along the same line. Skip empty sectors.
+            for (int i = 0; i < MortarArcBranches; i++)
+            {
+                float angle = effect.ArcRotation + i * (Mathf.PI * 2f / MortarArcBranches);
+                Vector2 axis = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                Vector2 direction = axis;
+                float length = 0f;
+                float score = 0f;
+                foreach (Vector4 target in mortarHitTargets)
+                {
+                    Vector2 v = new Vector2(target.x, target.y);
+                    float distance = v.magnitude;
+                    if (distance < .36f) continue;
+                    Vector2 normal = v / distance;
+                    float alignment = Vector2.Dot(axis, normal);
+                    float value = distance * (alignment - .86f);
+                    if (value <= score) continue;
+                    score = value;
+                    direction = normal;
+                    length = Mathf.Min(.975f, distance);
+                }
+                if (length > 0f)
+                    ContactAt(effect.Origin, direction, length*radius, ContactKind.Link, StormFront);
+            }
         }
 
         private void SetMortarArcAge(BattleEffect effect)
         {
-            mortarArcProperties.SetVector(MortarArcAge,
-                new Vector4(effect.Age / MortarArcDuration, effect.Origin.x, effect.Origin.y, effect.ArcShowArea ? 1f : 0f));
-            mortarArcProperties.SetFloat(MortarArcTargetCount, effect.ArcTargetCount);
-            if (effect.ArcTargetCount > 0)
-                mortarArcProperties.SetVectorArray(MortarArcTargets, effect.ArcTargets);
+            float t = Mathf.Clamp01(effect.Age / MortarArcDuration);
+            mortarArcProperties.SetVector(MortarArcAge, new Vector4(t, effect.ArcRotation,
+                Mathf.Cos(effect.ArcRotation), Mathf.Sin(effect.ArcRotation)));
+            mortarArcProperties.SetColor(FrontColor, effect.FrontTint);
             effect.Renderer.SetPropertyBlock(mortarArcProperties);
         }
 
@@ -246,14 +279,22 @@ namespace Douyin.Prototype
         private static Vector2 EnemyHitOffset(Enemy enemy)
         {
             float recovery = Mathf.Clamp01(enemy.HitReactionTime / HitReactionDuration);
-            return enemy.HitDisplacement * (recovery * recovery);
+            Vector2 offset = enemy.HitDisplacement * (recovery * recovery);
+            offset.x = Mathf.Clamp(offset.x, -enemy.TerrainLimitX - enemy.Position.x, enemy.TerrainLimitX - enemy.Position.x);
+            return offset;
         }
 
         private static void UpdateEnemyHitColor(Enemy enemy)
         {
-            Color baseColor = enemy.SlowTime > 0f ? new Color32(151, 238, 245, 255) : enemy.Color;
-            Color flash = enemy.SlowTime > 0f ? new Color32(153, 248, 255, 255) : new Color32(255, 172, 113, 255);
-            enemy.Body.color = Color.Lerp(baseColor, flash, Mathf.Clamp01(enemy.FlashTime / 0.055f));
+            Color baseColor = enemy.FrostTintTime > 0f ? new Color32(177, 226, 243, 255) : enemy.Color;
+            if (enemy.HordeRenderer != null && enemy.HordeRenderer.enabled)
+            {
+                // HordeMotion lights the contact area. Keep the original texture elsewhere.
+                enemy.Body.color = baseColor;
+                return;
+            }
+            Color flash = enemy.FrostTintTime > 0f ? new Color32(153, 248, 255, 255) : new Color32(247, 183, 113, 255);
+            enemy.Body.color = Color.Lerp(baseColor, flash, .48f * Mathf.Clamp01(enemy.FlashTime / 0.055f));
         }
 
         private void ReactToEnemyHit(Enemy enemy, Vector2 direction, float strength)
@@ -280,9 +321,8 @@ namespace Douyin.Prototype
             if ((armored || massive) && point.y <= PortraitCameraSize && strength >= 0.55f)
             {
                 PlayBattleSound(heavyImpactClip, ref nextArmorHitSound, 0.105f, massive ? 0.33f : 0.24f);
-                PlayImpactAccent(impactRing, point - Vector2.up * (enemy.Size * 0.17f),
-                    new Vector2(0.36f, 0.20f) * Mathf.Min(2.2f, enemy.Size + 0.45f), Vector2.zero,
-                    0f, 0.13f, new Color32(255, 214, 138, 180), 1.65f);
+                if (strength < .9f)
+                    ContactAt(point, direction, .55f, ContactKind.Break, new Color32(168,181,198,255));
             }
         }
 
@@ -293,7 +333,7 @@ namespace Douyin.Prototype
                 return;
             nextHordeContactAccent = now + 0.24f;
             bool armored = enemy.Type == EnemyType.Heavy || enemy.Variant?.Trait == HordeTrait.Armored;
-            Color tint = armored ? new Color32(255, 190, 104, 210) : new Color32(211, 226, 251, 170);
+            Color tint = armored ? new Color32(255, 190, 104, 210) : new Color32(229, 215, 185, 170);
             PlayImpactSparks(new Vector2(enemy.Position.x, EnemyGateLine), Vector2.up, armored ? 0.67f : 0.48f, tint, 3);
             NotifyGateContact(enemy.Position.x, armored);
         }
@@ -316,9 +356,7 @@ namespace Douyin.Prototype
             if (enemy == activeBuildCarrier)
                 activeBuildCarrier = null;
             enemies.RemoveAt(index);
-            enemy.HealthBar.enabled = false;
             enemy.GroundShadow.enabled = false;
-            enemy.HealthTrack?.gameObject.SetActive(false);
             enemy.DeathDuration = burst ? 0.14f : HasHeavyMelee(enemy) ? 0.38f : 0.25f;
             enemyDeaths.Add(enemy);
             destructionTimeLeft = Mathf.Max(destructionTimeLeft, enemy.DeathDuration);
@@ -341,9 +379,8 @@ namespace Douyin.Prototype
                 EnemyType.Runner => Vibe20.Plum,
                 _ => heavy || armored ? Vibe20.Sand : Vibe20.Orange
             });
-            if (heavy)
-                PlayImpactAccent(impactRing, center - Vector2.up * size * 0.28f, new Vector2(0.70f, 0.26f) * size,
-                    Vector2.zero, 0f, 0.24f, tint, 2.3f);
+            if (ContactAt(center, enemy.HitDisplacement, size, ContactKind.Break, tint))
+                return;
             for (int i = 0; i < fragments; i++)
             {
                 float lateral = Mathf.Lerp(-1f, 1f, i / (fragments - 1f));
@@ -410,9 +447,6 @@ namespace Douyin.Prototype
             var light = new Color32(255, 228, 174, 255);
             PlayImpactAccent(impactSpark, point, new Vector2(0.71f, 0.045f) * strength, Vector2.zero,
                 0f, 0.09f, light, 1.65f, true);
-            PlayImpactAccent(impactRing, point, new Vector2(0.75f, 0.17f) * strength, Vector2.zero,
-                0f, 0.22f, new Color32(255, 228, 174, 168), 2.8f, true);
-
             for (int i = 0; i < 6; i++)
             {
                 float side = i % 2 == 0 ? -1f : 1f;
@@ -471,6 +505,8 @@ namespace Douyin.Prototype
 
         private void LateUpdate()
         {
+            DrawContacts();
+            DrawNightRig();
             if (state == RunState.Paused)
                 return;
             if (state != RunState.Fighting || (impactCameraRemaining <= 0f && wallImpulseTime <= 0f))
@@ -504,6 +540,8 @@ namespace Douyin.Prototype
 
         private void OnDisable()
         {
+            StopScoutSteps();
+            StopCraftLoop();
 #if UNITY_EDITOR
             if (battleCapture != null)
                 SaveBattleCapture(System.IO.Path.ChangeExtension(BattleTracePathForWeapon(battleCapture.weapon), "partial.json"));

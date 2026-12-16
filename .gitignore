@@ -22,3 +22,13 @@
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Local exports, logs and Python tool caches
+/tt-minigame/
+/log/
+__pycache__/
+*.py[cod]
+*.keystore
+*.jks
+.env
+.env.*

@@ -5,6 +5,78 @@ namespace Douyin.Prototype
     public sealed partial class DefensePrototype
     {
         private AudioSource battleAudio;
+        private AudioSource lowIntegrityAudio;
+        private AudioClip lowIntegrityClip;
+        private bool lowIntegrityWarning;
+        private float lowIntegrityMix;
+        private readonly AudioClip[] hulls = new AudioClip[3];
+        private AudioClip scatter, rustle, stomp, bough, snapWood, bindWood, chitter, scramble;
+        private int hullIndex;
+        private float nextHull, nextRustle, nextStomp;
+
+        void PrepareGardenFoley()
+        {
+            AudioClip Cue(string name) => Resources.Load<AudioClip>("MiniGarden/"+name);
+            for(int i=0;i<hulls.Length;i++) hulls[i]=Cue("Hull"+i);
+            scatter=Cue("Scatter");
+            rustle=Cue("Rustle");
+            stomp=Cue("Stomp");
+            bough=Cue("Bough");
+            snapWood=Cue("Snap");
+            bindWood=Cue("Bind");
+            chitter=Cue("Chitter");
+            scramble=Cue("Scramble");
+        }
+
+        void PlayHull()
+        {
+            if(Time.unscaledTime<nextHull) return;
+            PlayBattleSound(hulls[hullIndex],ref nextHull,.072f,.30f);
+            hullIndex=(hullIndex+1)%hulls.Length;
+        }
+
+
+        private void UpdateLowIntegrityWarning()
+        {
+            float maximum = WeaponTrialActive ? SniperTrialGate : MaxIntegrity;
+            float ratio = maximum > 0f ? integrity / maximum : 0f;
+            if (state == RunState.Ready || state == RunState.Won || state == RunState.Lost ||
+                state == RunState.Breaching || ratio <= 0f || ratio >= 0.40f)
+            {
+                lowIntegrityWarning = false;
+            }
+            else if (ratio <= 0.30f && !lowIntegrityWarning)
+            {
+                lowIntegrityWarning = true;
+            }
+
+            if (!lowIntegrityAudio || !musicSource || state == RunState.Paused || rewardAd != RewardAd.None) return;
+            bool active=lowIntegrityWarning && (state==RunState.Fighting || state==RunState.BetweenWaves);
+            bool linked=musicSource.clip==battleLoop && battleLoop && lowIntegrityAudio.clip && lowIntegrityAudio.isPlaying;
+            lowIntegrityMix=linked ? Mathf.MoveTowards(lowIntegrityMix,active?1f:0f,Time.unscaledDeltaTime/3f) : 0f;
+            lowIntegrityAudio.volume=.245f*lowIntegrityMix;
+            if (musicSource.clip == battleLoop)
+                musicSource.volume = Mathf.Lerp(.235f,.137f,lowIntegrityMix);
+        }
+        private AudioClip turretTurnClip;
+        private float nextTurretTurnSound;
+        private float previousTurnAngle;
+        private int previousTurnWeapon = -1;
+
+        private void UpdateTurretTurnSound()
+        {
+            if (state != RunState.Fighting)
+            {
+                previousTurnWeapon = -1;
+                return;
+            }
+            float angle = selectedWeapon == MortarWeapon ? mortarAimFrameIndex * 5f :
+                selectedWeapon == SniperWeapon ? Mathf.Atan2(sniperFacing.x, sniperFacing.y) * Mathf.Rad2Deg : cannonBarrelYaw;
+            if (previousTurnWeapon == selectedWeapon && Mathf.Abs(Mathf.DeltaAngle(previousTurnAngle, angle)) >= 1.5f)
+                PlayBattleSound(turretTurnClip, ref nextTurretTurnSound, 0.85f, 0.20f);
+            previousTurnAngle = angle;
+            previousTurnWeapon = selectedWeapon;
+        }
         private AudioSource mortarChargeAudio;
         private AudioClip mortarChargeClip;
         private AudioClip mortarChargeReadyClip;
@@ -13,7 +85,7 @@ namespace Douyin.Prototype
 
         private void StartMortarReloadSound()
         {
-            if (mortarReloadAudio == null || mortarReloadClip == null)
+            if (mortarReloadAudio == null || !AudioReady(mortarReloadClip))
                 return;
             mortarReloadAudio.Stop();
             mortarReloadAudio.clip = mortarReloadClip;
@@ -24,7 +96,7 @@ namespace Douyin.Prototype
 
         private void UpdateMortarReloadSound()
         {
-            if (mortarReloadAudio == null || mortarReloadAudio.clip == null)
+            if (mortarReloadAudio == null || !AudioReady(mortarReloadAudio.clip))
                 return;
             if (state != RunState.Fighting)
             {
@@ -59,7 +131,7 @@ namespace Douyin.Prototype
 
         private void StartMortarChargeSound()
         {
-            if (mortarChargeAudio == null || mortarChargeClip == null)
+            if (mortarChargeAudio == null || !AudioReady(mortarChargeClip))
                 return;
             mortarChargeAudio.Stop();
             mortarChargeAudio.clip = mortarChargeClip;
@@ -69,6 +141,14 @@ namespace Douyin.Prototype
 
         private void PrepareBattleAudio()
         {
+            PrepareGardenFoley();
+            lowIntegrityClip = Resources.Load<AudioClip>("DefenseAudio/LowIntegrityTension");
+            lowIntegrityAudio = gameObject.AddComponent<AudioSource>();
+            lowIntegrityAudio.playOnAwake = false;
+            lowIntegrityAudio.spatialBlend = 0f;
+            lowIntegrityAudio.loop = true;
+            lowIntegrityAudio.volume = 0f;
+            turretTurnClip = Resources.Load<AudioClip>("DefenseAudio/TurretTurn");
             mortarReloadClip = Resources.Load<AudioClip>("DefenseArena/MortarReload");
             mortarReloadAudio = gameObject.AddComponent<AudioSource>();
             mortarReloadAudio.playOnAwake = false;
@@ -106,6 +186,12 @@ namespace Douyin.Prototype
 
         private void ResetBattleAudio()
         {
+            lowIntegrityWarning = false;
+            lowIntegrityMix = 0f;
+            nextHull=nextRustle=nextStomp=0;
+            if (lowIntegrityAudio) lowIntegrityAudio.volume=0;
+            previousTurnWeapon = -1;
+            nextTurretTurnSound = 0f;
             if (mortarReloadAudio != null)
                 mortarReloadAudio.Stop();
             if (mortarChargeAudio != null)
@@ -127,12 +213,45 @@ namespace Douyin.Prototype
 
         private void PlayBattleSound(AudioClip clip, ref float nextTime, float minimumGap, float volume)
         {
+            if (AutoGarden && clip)
+            {
+                if (clip==enemyDestroyedClip) { clip=scatter; volume=.23f; }
+                else if (clip==wallHitClip || clip==colossusSlamClip || clip==ogreSlamImpactClip || clip==emberBurstImpactCue) clip=bough;
+                else if (clip==gateBrokenClip) clip=snapWood;
+                else if (clip==critterStepClip || clip==emberStepClip)
+                {
+                    if(Time.unscaledTime<nextRustle) return;
+                    nextRustle=Time.unscaledTime+.30f;
+                    clip=rustle;
+                }
+                else if (clip==ogreStepClip || clip==colossusStepClip)
+                {
+                    if(Time.unscaledTime<nextStomp) return;
+                    nextStomp=Time.unscaledTime+.42f;
+                    clip=stomp;
+                    volume*=.68f;
+                }
+                else if (clip==ogreGrowlClip || clip==critterHissClip || clip==colossusRoarClip) { clip=chitter; volume*=.61f; }
+                else if (clip==ogreSlamWindupClip || clip==emberBurstChargeCue) clip=scramble;
+                else if (clip==metalImpactClip || clip==heavyImpactClip || clip==burstImpactClip || clip==frostImpactClip) clip=stomp;
+            }
             float now = Time.unscaledTime;
-            if (battleAudio == null || clip == null || now < nextTime)
+            if (battleAudio == null || now < nextTime || !AudioReady(clip))
                 return;
 
             nextTime = now + minimumGap;
+            #if UNITY_EDITOR
+            TraceSound(clip, volume);
+#endif
             battleAudio.PlayOneShot(clip, volume);
         }
+
+        private static bool AudioReady(AudioClip clip)
+        {
+            if (clip == null) return false;
+            if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+            return clip.loadState == AudioDataLoadState.Loaded;
+        }
+
     }
 }
