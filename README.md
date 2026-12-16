@@ -1,8 +1,8 @@
 # 守住方糖村
 
-米洛和伙伴们生活在一张巨大的餐桌上。带着橡果守住村口，回村建造工坊、仓库和花圃，培养伙伴，一起抵御下一波虫群。
+米洛和伙伴们生活在一张巨大的餐桌上。带着橡果守住村口，回村建造工坊、仓库和花圃，培养米洛、调配伙伴，一起抵御下一波虫群。
 
-[下载 Windows 与 Android 试玩版](https://github.com/wxs-games/Defend-Sugarcube-Village/releases/latest) · [开发交接](HANDOFF.md) · [角色设定](Docs/MiniatureGarden/Village-Cast-Plan.md)
+[下载 Windows 与 Android 试玩版](https://github.com/wxs-games/Defend-Sugarcube-Village/releases) · [开发交接](HANDOFF.md) · [角色设定](Docs/MiniatureGarden/Village-Cast-Plan.md)
 
 ## 运行工程
 
