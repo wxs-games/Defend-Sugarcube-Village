@@ -1,0 +1,35 @@
+Six chapter contour tests. Four recovery states. Controlled edge spawns.
+OK Audio 48000
+OK Portrait
+OK Plate 0 restoration 0
+OK Wind active 0
+OK Plate 0 restoration 1
+OK Wind active 0
+OK Plate 0 restoration 2
+OK Wind active 0
+OK Plate 0 restoration 3
+OK Wind active 0
+OK Plate 1 restoration 0
+OK Wind active 1
+OK Plate 2 restoration 1
+OK Wind active 2
+OK Plate 3 restoration 2
+OK Wind active 3
+OK Plate 4 restoration 3
+OK Wind active 4
+OK Plate 5 restoration 0
+OK Wind active 5
+OK Redirected edge spawns 104
+OK Positions checked 18182
+Done
+Take 0 rms 0.05540
+Take 1 rms 0.04853
+Take 2 rms 0.05245
+Take 3 rms 0.04959
+Take 4 rms 0.05489
+Take 5 rms 0.04429
+Take 6 rms 0.05065
+Take 7 rms 0.04622
+Take 8 rms 0.04646
+{'width': 1080, 'height': 2340, 'r_frame_rate': '30/1', 'duration': '36.000000', 'nb_frames': '1080'}
+{'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '36.000000', 'nb_frames': '1689'}

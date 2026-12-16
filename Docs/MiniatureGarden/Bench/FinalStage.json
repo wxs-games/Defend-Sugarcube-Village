@@ -1,0 +1,39 @@
+{
+  "shot": {
+    "ok": true,
+    "filePath": "E:\\desktop\\UnityXiangMu\\DOUYIN\\Docs\\MiniatureGarden\\Bench\\FinalStage.png",
+    "imageSize": {
+      "width": 590,
+      "height": 1278
+    },
+    "screenshotScale": {
+      "x": 1.5012722646310432,
+      "y": 1.5
+    },
+    "layoutViewport": {
+      "pageX": 0,
+      "pageY": 0,
+      "clientWidth": 393,
+      "clientHeight": 852
+    },
+    "contentSize": {
+      "x": 0,
+      "y": 0,
+      "width": 393,
+      "height": 852
+    }
+  },
+  "after": "messages=197 errors=0",
+  "before": "messages=197 errors=0",
+  "path": "E:\\desktop\\UnityXiangMu\\DOUYIN\\Build\\Douyin-20261216-021029\\tt-minigame",
+  "window": 3,
+  "tap": {
+    "ok": true,
+    "result": {
+      "success": true,
+      "content": "tap 事件成功触发，坐标为： (335, 787)",
+      "x": 335,
+      "y": 787
+    }
+  }
+}

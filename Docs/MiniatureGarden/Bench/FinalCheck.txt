@@ -1,0 +1,19 @@
+{
+  "export": "Build\\Douyin-20261216-021029",
+  "bytes": 141279568,
+  "compressed_data": 127278873,
+  "compressed_wasm": 6005196,
+  "raw_data": 157519912,
+  "symbols": 7490477,
+  "files": {
+    "data.unity3d": 147747520,
+    "resources.resource": 4332798,
+    "RuntimeInitializeOnLoads.json": 2167,
+    "ScriptingAssemblies.json": 3680,
+    "boot.config": 93,
+    "Il2CppData/Metadata/global-metadata.dat": 4819656,
+    "Resources/unity_default_resources": 613728
+  },
+  "audio": "PASSED 125 clips, pending/streaming/decoded/failed/released, 4 malformed ranges",
+  "data_sha256": "4b1a3291b3adf7452c88a03a2b067db937fdacf61810c3af06a337115e989a02"
+}

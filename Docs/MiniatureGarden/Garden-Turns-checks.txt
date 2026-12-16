@@ -1,0 +1,32 @@
+First wave, natural auto targeting, draft deferred
+OK Portrait stereo
+OK Scene, glyphs and seven sounds
+OK Audio 48000
+Release 33 0.630 -3.797
+Release 63 0.630 -3.797
+Release 93 0.630 -3.797
+Turn 111 left
+Release 123 -0.621 -3.860
+Release 153 -0.621 -3.860
+Turn 171 right
+Release 183 0.630 -3.797
+Turn 201 left
+Release 213 -0.621 -3.860
+Release 243 -0.621 -3.860
+Release 452 -0.621 -3.860
+Release 482 -0.621 -3.860
+Release 512 -0.621 -3.860
+Release 542 -0.621 -3.860
+Turn 560 right
+Release 572 0.630 -3.797
+Turn 590 left
+Release 602 -0.621 -3.860
+Turn 620 right
+Release 632 0.630 -3.797
+Turn 650 left
+Release 662 -0.621 -3.860
+Turn 680 right
+OK Switched left 4, right 4, released 16
+Done
+Empty mixer. BloomCast only, timed to Unity Release events.
+Mix samples 672000 per channel. Matched 16 throws. Maximum offset 0.00 ms.

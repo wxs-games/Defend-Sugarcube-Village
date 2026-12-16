@@ -1,0 +1,21 @@
+Stage 5. Same controlled formations, natural auto aim. Flat then depth.
+OK Depth page 0
+OK Depth page 1
+OK Depth page 2
+OK Depth page 3
+OK Depth page 4
+OK Depth page 5
+OK Depth page 6
+OK Portrait audio 48000
+OK Angle and party 0
+OK Pass 0 positions 4244 edge redirects 9 palm releases 30
+OK Angle and party 1
+OK Pass 1 positions 4288 edge redirects 16 palm releases 30
+Done
+New take RMS 0.0438, peak 0.3596
+Frame 0 painted top contrast 43.78
+Frame 90 painted top contrast 43.60
+Frame 450 painted top contrast 39.92
+Frame 540 painted top contrast 39.56
+[{'width': 1440, 'height': 1650, 'duration': '15.000000', 'nb_frames': '450'}, {'sample_rate': '48000', 'channels': 2, 'duration': '15.000000', 'nb_frames': '705'}]
+[{'width': 1080, 'height': 2340, 'duration': '15.000000', 'nb_frames': '450'}, {'sample_rate': '48000', 'channels': 2, 'duration': '15.000000', 'nb_frames': '705'}]

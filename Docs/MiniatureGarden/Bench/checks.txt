@@ -1,0 +1,16 @@
+Isolated bench test
+OK button (136.00, 952.00)
+OK button (265.00, 738.00)
+OK upgrade
+OK button (373.00, 467.00)
+OK button (394.00, 648.00)
+OK button (270.00, 807.00)
+OK equip
+OK button (127.00, 647.00)
+OK button (270.00, 882.00)
+OK swap
+OK button (122.00, 308.00)
+OK button (408.00, 435.00)
+OK service
+OK return to tasks
+Done

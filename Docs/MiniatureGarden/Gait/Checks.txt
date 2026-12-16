@@ -1,0 +1,23 @@
+Six chapter leaders. Early spawn and two escorts, rank 4, gear 1, no party or cards.
+OK Portrait
+OK Audio 48000
+OK Chapter 1
+OK Stage 5 Rush frames 97 positions 424 impacts 0 sap 0.0
+OK Chapter 2
+OK Stage 10 Brood frames 97 positions 618 impacts 0 sap 0.0
+OK Chapter 3
+OK Stage 15 Hail frames 97 positions 424 impacts 3 sap 0.0
+OK Chapter 4
+OK Stage 20 Shell frames 97 positions 424 impacts 0 sap 0.0
+OK Chapter 5
+OK Stage 25 Sap frames 97 positions 424 impacts 0 sap 200.7
+OK Chapter 6
+OK Stage 30 Volley frames 97 positions 424 impacts 2 sap 0.0
+Done
+Chapter 1 RMS 0.0657 peak 0.5680
+Chapter 2 RMS 0.0504 peak 0.3354
+Chapter 3 RMS 0.0525 peak 0.3550
+Chapter 4 RMS 0.0465 peak 0.3527
+Chapter 5 RMS 0.0629 peak 0.5527
+Chapter 6 RMS 0.0641 peak 0.5889
+[{'width': 1080, 'height': 2340, 'duration': '36.000000', 'nb_frames': '1080'}, {'sample_rate': '48000', 'channels': 2, 'duration': '36.000000', 'nb_frames': '1689'}]

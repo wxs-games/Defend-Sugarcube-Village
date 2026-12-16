@@ -1,0 +1,45 @@
+{
+  "css": [
+    150,
+    788
+  ],
+  "shot": {
+    "ok": true,
+    "filePath": "E:\\desktop\\UnityXiangMu\\DOUYIN\\Docs\\MiniatureGarden\\Bench\\IDEteam.png",
+    "imageSize": {
+      "width": 590,
+      "height": 1278
+    },
+    "screenshotScale": {
+      "x": 1.5012722646310432,
+      "y": 1.5
+    },
+    "layoutViewport": {
+      "pageX": 0,
+      "pageY": 0,
+      "clientWidth": 393,
+      "clientHeight": 852
+    },
+    "contentSize": {
+      "x": 0,
+      "y": 0,
+      "width": 393,
+      "height": 852
+    }
+  },
+  "path": "E:\\desktop\\UnityXiangMu\\DOUYIN\\Build\\Douyin-20261216-015224\\tt-minigame",
+  "errors": 0,
+  "before": 192,
+  "after": 192,
+  "model": "iPhone 15 Pro",
+  "tap": {
+    "ok": true,
+    "result": {
+      "success": true,
+      "content": "tap 事件成功触发，坐标为： (150, 788)",
+      "x": 150,
+      "y": 788
+    }
+  },
+  "window": 2
+}

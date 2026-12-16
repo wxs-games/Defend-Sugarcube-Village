@@ -1,0 +1,271 @@
+{
+  "stages": [
+    {
+      "health": 0.88,
+      "boss": 710,
+      "contact": 0.22,
+      "interval": 10,
+      "columns": 6,
+      "rows": 2
+    },
+    {
+      "health": 1.02,
+      "boss": 970,
+      "contact": 0.3,
+      "interval": 10,
+      "columns": 6,
+      "rows": 2
+    },
+    {
+      "health": 1.3,
+      "boss": 1470,
+      "contact": 0.43,
+      "interval": 9.5,
+      "columns": 7,
+      "rows": 2
+    },
+    {
+      "health": 1.13,
+      "boss": 1400,
+      "contact": 0.38,
+      "interval": 9.5,
+      "columns": 7,
+      "rows": 2
+    },
+    {
+      "health": 1.31,
+      "boss": 2100,
+      "contact": 0.46,
+      "interval": 9.5,
+      "columns": 7,
+      "rows": 2
+    },
+    {
+      "health": 1.16,
+      "boss": 1650,
+      "contact": 0.39,
+      "interval": 9.5,
+      "columns": 7,
+      "rows": 2
+    },
+    {
+      "health": 1.32,
+      "boss": 2240,
+      "contact": 0.49,
+      "interval": 9.5,
+      "columns": 7,
+      "rows": 2
+    },
+    {
+      "health": 1.31,
+      "boss": 1940,
+      "contact": 0.43,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 2
+    },
+    {
+      "health": 1.36,
+      "boss": 2280,
+      "contact": 0.46,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 2
+    },
+    {
+      "health": 1.54,
+      "boss": 3880,
+      "contact": 0.48,
+      "interval": 9.5,
+      "columns": 9,
+      "rows": 2
+    },
+    {
+      "health": 1.26,
+      "boss": 2240,
+      "contact": 0.41,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.31,
+      "boss": 2460,
+      "contact": 0.43,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.37,
+      "boss": 2570,
+      "contact": 0.46,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.42,
+      "boss": 2940,
+      "contact": 0.48,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.6,
+      "boss": 4130,
+      "contact": 0.51,
+      "interval": 9.5,
+      "columns": 9,
+      "rows": 3
+    },
+    {
+      "health": 1.32,
+      "boss": 2750,
+      "contact": 0.43,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.37,
+      "boss": 2880,
+      "contact": 0.46,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.43,
+      "boss": 3200,
+      "contact": 0.48,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.48,
+      "boss": 3400,
+      "contact": 0.51,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.67,
+      "boss": 4910,
+      "contact": 0.53,
+      "interval": 9.5,
+      "columns": 9,
+      "rows": 3
+    },
+    {
+      "health": 1.38,
+      "boss": 3100,
+      "contact": 0.46,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.43,
+      "boss": 3480,
+      "contact": 0.48,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.49,
+      "boss": 3630,
+      "contact": 0.51,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.54,
+      "boss": 3930,
+      "contact": 0.53,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.73,
+      "boss": 5030,
+      "contact": 0.56,
+      "interval": 9.5,
+      "columns": 9,
+      "rows": 3
+    },
+    {
+      "health": 1.44,
+      "boss": 3700,
+      "contact": 0.48,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.49,
+      "boss": 3920,
+      "contact": 0.51,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.55,
+      "boss": 4230,
+      "contact": 0.54,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.6,
+      "boss": 4480,
+      "contact": 0.56,
+      "interval": 10.5,
+      "columns": 8,
+      "rows": 3
+    },
+    {
+      "health": 1.8,
+      "boss": 5750,
+      "contact": 0.58,
+      "interval": 9.5,
+      "columns": 9,
+      "rows": 3
+    }
+  ],
+  "picks": [
+    11,
+    28,
+    50,
+    78,
+    110,
+    147,
+    189,
+    236,
+    288,
+    345,
+    407,
+    474,
+    546,
+    623,
+    705
+  ],
+  "power": [
+    0.67,
+    0.77,
+    0.58,
+    0.7,
+    1.12,
+    0.54
+  ],
+  "radius": 0.77,
+  "pause": 0.5
+}

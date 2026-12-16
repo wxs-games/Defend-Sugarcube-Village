@@ -1,0 +1,33 @@
+Stage 2 test copy. Isolated boss, slow and freeze, then the four movement types. Draft deferred.
+OK Portrait stereo
+OK Audio 48000
+Frame 0 y 2.8360 phase 0.1026
+Frame 10 y 2.6963 phase 0.5725
+Frame 20 y 2.5566 phase 0.0424
+Frame 30 y 2.4169 phase 0.5123
+Frame 40 y 2.2772 phase 0.9822
+Frame 50 y 2.1375 phase 0.4521
+Frame 60 y 2.0486 phase 0.7510
+Frame 70 y 1.9816 phase 0.9765
+Frame 80 y 1.9145 phase 0.2021
+Frame 90 y 1.8111 phase 0.5498
+Frame 100 y 1.7692 phase 0.6908
+OK Freeze holds feet and ground
+Frame 110 y 1.6993 phase 0.9258
+Frame 120 y 1.5596 phase 0.3957
+OK Resumes
+Frame 130 y 1.4199 phase 0.8656
+Frame 140 y 1.2802 phase 0.3355
+Frame 150 y 1.1405 phase 0.8054
+Frame 160 y 1.0008 phase 0.2753
+Frame 170 y 0.8611 phase 0.7452
+OK Take 0 poses 32
+OK Take 1 poses 32
+OK Take 2 poses 32
+OK Take 3 poses 16
+Done
+Combat at 0s rms 0.03418
+Combat at 5s rms 0.04405
+Combat at 10s rms 0.05447
+Garden-Stride.mp4 {'width': 1080, 'height': 2340, 'r_frame_rate': '30/1', 'duration': '15.000000', 'nb_frames': '450'} {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '15.000000', 'nb_frames': '705'}
+Garden-Stride-Close.mp4 {'width': 1080, 'height': 1152, 'r_frame_rate': '30/1', 'duration': '15.000000', 'nb_frames': '450'} {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '15.000000', 'nb_frames': '705'}

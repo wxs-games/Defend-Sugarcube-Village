@@ -1,0 +1,38 @@
+{
+  "export": "Build\\Douyin-IAA\\Export",
+  "bytes": 86202189,
+  "compressed_data": 72343554,
+  "compressed_wasm": 5927311,
+  "raw_data": 93803913,
+  "symbols": 7430490,
+  "files": {
+    "data.unity3d": 83437875,
+    "resources.resource": 4986089,
+    "RuntimeInitializeOnLoads.json": 1998,
+    "ScriptingAssemblies.json": 3680,
+    "boot.config": 93,
+    "Il2CppData/Metadata/global-metadata.dat": 4760180,
+    "Resources/unity_default_resources": 613728
+  },
+  "audio": "PASSED 76 clips, pending/streaming/decoded/failed/released, 4 malformed ranges",
+  "data_sha256": "fe19cbfb72efe2d5ccae5de4347c4ea6a11aefeec8e16c92066632cade0d82db"
+}
+{
+  "export": "Build\\Douyin-20261216-015224",
+  "bytes": 157684625,
+  "compressed_data": 143683410,
+  "compressed_wasm": 6005716,
+  "raw_data": 177858015,
+  "symbols": 7490477,
+  "files": {
+    "data.unity3d": 168085623,
+    "resources.resource": 4332798,
+    "RuntimeInitializeOnLoads.json": 2167,
+    "ScriptingAssemblies.json": 3680,
+    "boot.config": 93,
+    "Il2CppData/Metadata/global-metadata.dat": 4819656,
+    "Resources/unity_default_resources": 613728
+  },
+  "audio": "PASSED 125 clips, pending/streaming/decoded/failed/released, 4 malformed ranges",
+  "data_sha256": "861608fa7688c4451e12dfce0ff042e8786487d960680039e9dab4182e3145b9"
+}

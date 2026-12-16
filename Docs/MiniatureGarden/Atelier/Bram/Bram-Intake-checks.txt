@@ -1,0 +1,4 @@
+Manual preview copy
+Salvage early claim blocked, balance checked, signed=True
+Training early claim blocked, balance checked, signed=False
+Done

@@ -1,0 +1,47 @@
+Manual preview clone. Stage 15, two squads, normal spawns and cooldowns. Auto pick using GardenPlan.
+OK Loaded 7
+OK Loaded 0
+OK Loaded 1
+OK Loaded 2
+OK Loaded 3
+OK Loaded 4
+OK Loaded 5
+OK Loaded 6
+OK Portrait stereo
+OK Audio 48000
+OK Squad 0 mask 46
+Frame 94 normal=2 special=0 clock=1.17 kills=2 HP=115.0
+Frame 116 normal=10 special=0 clock=1.90 kills=4 HP=115.0
+Frame 120 normal=14 special=0 clock=2.03 kills=4 HP=115.0
+Frame 121 normal=46 special=0 clock=2.07 kills=4 HP=115.0
+Frame 241 normal=46 special=8 clock=6.03 kills=16 HP=115.0
+Frame 329 normal=46 special=40 clock=8.93 kills=28 HP=115.0
+Frame 431 normal=46 special=44 clock=12.33 kills=43 HP=115.0
+Frame 472 normal=46 special=46 clock=13.67 kills=51 HP=115.0
+Salvage damage=171.1
+Storage damage=80.1
+Crops damage=48.4
+Training damage=131.6
+Pass 0 state=Fighting kills=93 wave=1
+OK Squad 1 mask 85
+Frame 701 normal=20 special=0 clock=1.40 kills=1 HP=100.0
+Frame 719 normal=84 special=0 clock=2.00 kills=3 HP=100.0
+Frame 733 normal=85 special=0 clock=2.47 kills=6 HP=100.0
+Frame 774 normal=85 special=16 clock=3.80 kills=12 HP=100.0
+Frame 837 normal=85 special=17 clock=5.90 kills=19 HP=100.0
+Frame 897 normal=85 special=85 clock=7.90 kills=26 HP=100.0
+Training damage=140.8
+Lookout damage=195.8
+Post damage=78.5
+Command damage=35.7
+Pass 1 state=Fighting kills=94 wave=1
+OK All poses 127
+OK All attacks hit 127
+OK All skills resolved 127
+OK All cues played 16383
+Done
+Seconds 2-20: RMS 0.06144 peak 0.52531
+Seconds 22-40: RMS 0.06382 peak 0.54882
+Gain 1.0000
+[{'width': 1080, 'height': 2340, 'r_frame_rate': '30/1', 'duration': '40.000000', 'nb_frames': '1200'}, {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '40.000000', 'nb_frames': '1876'}]
+[{'width': 1080, 'height': 1080, 'r_frame_rate': '30/1', 'duration': '40.000000', 'nb_frames': '1200'}, {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '40.000000', 'nb_frames': '1876'}]

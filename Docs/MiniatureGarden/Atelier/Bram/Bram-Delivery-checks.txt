@@ -1,0 +1,14 @@
+Isolated delivery check
+No warehouse: direct collection once OK
+Partial shipment, early button, stale callback, exit and reentry OK
+Map collection and matching payout once OK
+SmithRoom playing OK
+GardenerRoom playing OK
+Capture 1080 2340 30 780 48000
+Cut 0 252 285 360
+Salvage route and three contact clips loaded OK
+Salvage frame 285: stock 9->0, balance 38->47, double press OK
+Cut 390 546 654 735
+Training route and three contact clips loaded OK
+Training frame 654: stock 6->0, balance 0->6, double press OK
+Done

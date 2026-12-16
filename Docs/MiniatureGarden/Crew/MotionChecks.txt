@@ -1,0 +1,62 @@
+Manual preview clone. Stage 15, two squads, normal spawns and cooldowns. Auto pick using GardenPlan.
+OK Loaded 7
+OK Loaded 0
+OK Loaded 1
+OK Loaded 2
+OK Loaded 3
+OK Loaded 4
+OK Loaded 5
+OK Loaded 6
+OK Portrait stereo
+OK Audio 48000
+OK Squad 0 mask 46
+Frame 85 actions=2
+Frame 94 normal=2 special=0 clock=1.17 kills=2 HP=115.0
+Frame 97 actions=10
+Frame 106 actions=42
+Frame 115 actions=46
+Frame 116 normal=10 special=0 clock=1.90 kills=3 HP=115.0
+Frame 120 normal=14 special=0 clock=2.03 kills=6 HP=115.0
+Frame 121 normal=46 special=0 clock=2.07 kills=6 HP=115.0
+Frame 198 actions=302
+Frame 210 actions=814
+Frame 243 actions=1838
+Frame 244 normal=46 special=8 clock=6.13 kills=16 HP=115.0
+Frame 314 actions=5934
+Frame 329 normal=46 special=40 clock=8.93 kills=32 HP=115.0
+Frame 457 normal=46 special=42 clock=13.20 kills=45 HP=115.0
+Salvage damage=126.3
+Storage damage=47.9
+Crops damage=95.7
+Training damage=79.2
+Pass 0 state=Fighting kills=72 wave=1
+OK Squad 1 mask 85
+Frame 694 actions=20
+Frame 701 normal=20 special=0 clock=1.40 kills=2 HP=100.0
+Frame 705 actions=84
+Frame 717 actions=85
+Frame 719 normal=84 special=0 clock=2.00 kills=3 HP=100.0
+Frame 733 normal=85 special=0 clock=2.47 kills=6 HP=100.0
+Frame 766 actions=2133
+Frame 773 normal=85 special=16 clock=3.80 kills=10 HP=100.0
+Frame 836 actions=2773
+Frame 837 normal=85 special=17 clock=5.90 kills=18 HP=100.0
+Frame 839 normal=85 special=21 clock=5.97 kills=18 HP=100.0
+Frame 883 actions=10965
+Frame 898 normal=85 special=85 clock=7.90 kills=29 HP=100.0
+Training damage=152.0
+Lookout damage=205.2
+Post damage=80.5
+Command damage=23.8
+Pass 1 state=Fighting kills=97 wave=1
+OK All poses 127
+OK All action releases 16383
+OK All attacks hit 127
+OK All skills resolved 127
+OK All cues played 16383
+Done
+Seconds 2-20: RMS 0.05812 peak 0.40354
+Seconds 22-40: RMS 0.06439 peak 0.58416
+Gain 1.0000
+[{'width': 1080, 'height': 2340, 'r_frame_rate': '30/1', 'duration': '40.000000', 'nb_frames': '1200'}, {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '40.000000', 'nb_frames': '1876'}]
+[{'width': 1080, 'height': 1080, 'r_frame_rate': '30/1', 'duration': '40.000000', 'nb_frames': '1200'}, {'sample_rate': '48000', 'channels': 2, 'r_frame_rate': '0/0', 'duration': '40.000000', 'nb_frames': '1876'}]
